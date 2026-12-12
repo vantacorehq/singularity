@@ -28,6 +28,13 @@ jobs:
         env:
           CC: ${{ matrix.compiler }}
         run: bash run_showcase.sh
+      - name: Independently decode exported JIT machine code
+        run: |
+          ./build/singularity_dump_code build/generated-jit.bin
+          objdump -D -b binary -m i386:x86-64 build/generated-jit.bin > build/generated-jit.disasm
+          grep -Eq '\\bendbr64\\b' build/generated-jit.disasm
+          grep -Eq '\\bret\\b' build/generated-jit.disasm
+          cat build/generated-jit.disasm
 
   sanitizers:
     name: GCC / AddressSanitizer + UndefinedBehaviorSanitizer
