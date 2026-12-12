@@ -24,29 +24,10 @@ jobs:
           sudo apt-get install --yes cmake ninja-build nasm binutils
       - name: Validate showcase runner syntax
         run: bash -n run_showcase.sh
-      - name: Configure
+      - name: Run complete reproducible showcase
         env:
           CC: ${{ matrix.compiler }}
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSG_BUILD_BENCHMARKS=ON
-      - name: Build
-        run: cmake --build build --parallel
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-      - name: Run native JIT example
-        run: ./build/singularity_example
-      - name: Run differential terminal showcase
-        run: |
-          ./build/singularity_showcase | tee build/showcase.log
-          grep -q 'ALL DIFFERENTIAL CHECKS PASSED' build/showcase.log
-          grep -q 'native calls executed: 12297' build/showcase.log
-      - name: Export and disassemble generated machine code
-        run: |
-          ./build/singularity_dump_code build/singularity-code.bin
-          objdump -D -b binary -m i386:x86-64 build/singularity-code.bin | tee build/disassembly.txt
-          grep -q 'endbr64' build/disassembly.txt
-          grep -q 'ret' build/disassembly.txt
-      - name: Run checksum-verified throughput benchmark
-        run: ./build/singularity_benchmark
+        run: bash run_showcase.sh
 
   sanitizers:
     name: GCC / AddressSanitizer + UndefinedBehaviorSanitizer
