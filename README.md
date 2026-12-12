@@ -2,7 +2,7 @@
 
 **A native x86-64 JIT compiler for validated integer dataflow programs.**
 
-SINGULARITY compiles a compact stack-based intermediate representation into executable x86-64 machine code. Its backend is implemented with hand-written NASM emission primitives; the C runtime validates programs, performs optimization, manages executable memory, and exposes a small embedding API.
+SINGULARITY compiles a compact stack-based intermediate representation into executable x86-64 machine code. The C runtime validates programs, optimizes postfix IR, allocates live values across a six-register cache, emits x86-64 instructions with a bounded encoder, manages executable memory, and exposes a small embedding API.
 
 This is a native code-generation pipeline, not an instruction-set emulator. Compiled functions execute directly on the host CPU.
 
@@ -18,7 +18,7 @@ Structural validation
 Constant-folding pass
    |
    v
-liveness-aware stack-cache register allocation
+stack-cache register allocation
    |
    v
 x86-64 register instruction selection and spill-slot assignment
@@ -38,7 +38,8 @@ Native function call
 - Linux x86-64
 - System V AMD64 calling convention
 - C11 runtime
-- NASM machine-code emission
+- Direct x86-64 machine-code emission from the C backend
+- NASM assembly for the System V ABI preservation probe
 - Unsigned 64-bit integer operations
 - W^X executable-memory lifecycle (never RWX)
 
