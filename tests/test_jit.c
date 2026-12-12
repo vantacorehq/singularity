@@ -1,6 +1,7 @@
 #include "singularity.h"
 
 #include <inttypes.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -214,13 +215,109 @@ static int test_differential_corpus(void) {
     return 0;
 }
 
+static int test_optimizer_identities(void) {
+    const sg_instruction program[] = {
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 0 }, { SG_ADD, 0 },
+        { SG_PUSH_IMM, 1 }, { SG_MUL, 0 },
+        { SG_PUSH_IMM, UINT64_MAX }, { SG_AND, 0 },
+        { SG_RET, 0 }
+    };
+    const sg_program input = { program, 8 };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint64_t result = 0;
+
+    CHECK(sg_compile(&input, &jit, &error) == SG_OK);
+    CHECK(sg_jit_code_size(jit) == 10);
+    CHECK(sg_jit_call(jit, UINT64_C(0x123456789abcdef0), 0, &result) == SG_OK);
+    CHECK(result == UINT64_C(0x123456789abcdef0));
+    sg_jit_destroy(jit);
+    return 0;
+}
+
+static int test_validation_limits(void) {
+    sg_instruction *instructions =
+        calloc(SG_MAX_INSTRUCTIONS + 1u, sizeof(*instructions));
+    sg_jit *jit = NULL;
+    sg_error error;
+    CHECK(instructions != NULL);
+
+    for (size_t i = 0; i < SG_MAX_STACK_DEPTH + 1u; ++i) {
+        instructions[i] = (sg_instruction){ SG_PUSH_IMM, (uint64_t)i };
+    }
+    sg_program stack_overflow = {
+        instructions, SG_MAX_STACK_DEPTH + 1u
+    };
+    CHECK(sg_compile(&stack_overflow, &jit, &error) == SG_PROGRAM_TOO_LARGE);
+    CHECK(jit == NULL);
+
+    sg_program instruction_overflow = {
+        instructions, SG_MAX_INSTRUCTIONS + 1u
+    };
+    CHECK(sg_compile(&instruction_overflow, &jit, &error) ==
+          SG_PROGRAM_TOO_LARGE);
+    CHECK(jit == NULL);
+    free(instructions);
+    return 0;
+}
+
+typedef struct thread_context {
+    const sg_jit *jit;
+    uint64_t base;
+    int failed;
+} thread_context;
+
+static void *concurrent_worker(void *opaque) {
+    thread_context *context = opaque;
+
+    for (uint64_t i = 0; i < 20000; ++i) {
+        const uint64_t left = context->base + i;
+        const uint64_t right = i * 17u;
+        uint64_t result = 0;
+        if (sg_jit_call(context->jit, left, right, &result) != SG_OK ||
+            result != left + right) {
+            context->failed = 1;
+            break;
+        }
+    }
+    return NULL;
+}
+
+static int test_concurrent_execution(void) {
+    const sg_instruction instructions[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_program program = { instructions, 4 };
+    pthread_t threads[4];
+    thread_context contexts[4];
+    sg_jit *jit = NULL;
+    sg_error error;
+
+    CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    for (size_t i = 0; i < 4; ++i) {
+        contexts[i] = (thread_context){ jit, (uint64_t)i << 32, 0 };
+        CHECK(pthread_create(&threads[i], NULL, concurrent_worker,
+                             &contexts[i]) == 0);
+    }
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK(pthread_join(threads[i], NULL) == 0);
+        CHECK(contexts[i].failed == 0);
+    }
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 int main(void) {
     CHECK(test_basic_arithmetic() == 0);
     CHECK(test_unsigned_wraparound() == 0);
     CHECK(test_constant_folding() == 0);
+    CHECK(test_optimizer_identities() == 0);
     CHECK(test_argument_order() == 0);
     CHECK(test_invalid_programs() == 0);
+    CHECK(test_validation_limits() == 0);
+    CHECK(test_concurrent_execution() == 0);
     CHECK(test_differential_corpus() == 0);
-    puts("SINGULARITY: all JIT tests passed (2,000 differential programs)");
+    puts("SINGULARITY: all JIT tests passed (2,000 differential programs, concurrent execution)");
     return 0;
 }
