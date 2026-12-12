@@ -166,6 +166,13 @@ static size_t optimize(const sg_instruction *input, size_t count,
                 continue;
             }
 
+            if (current.opcode == SG_SUB && left == 0) {
+                output[used - 2] = output[used - 1];
+                --used;
+                output[used++] = (sg_instruction){ SG_NEG, 0 };
+                continue;
+            }
+
             if ((current.opcode == SG_MUL || current.opcode == SG_AND ||
                  current.opcode == SG_SHL || current.opcode == SG_SHR) &&
                 left == 0) {
