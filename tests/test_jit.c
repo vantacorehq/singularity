@@ -196,7 +196,7 @@ static int test_invalid_programs(void) {
 static int test_differential_corpus(void) {
     uint64_t seed = UINT64_C(0x9e3779b97f4a7c15);
 
-    for (size_t trial = 0; trial < 2000; ++trial) {
+    for (size_t trial = 0; trial < 10000; ++trial) {
         sg_instruction instructions[160];
         size_t count = 0;
         size_t depth = 0;
@@ -522,6 +522,6 @@ int main(void) {
     CHECK(test_concurrent_execution() == 0);
     CHECK(test_machine_code_export() == 0);
     CHECK(test_differential_corpus() == 0);
-    puts("SINGULARITY: all JIT tests passed (2,000 differential programs, concurrent execution)");
+    puts("SINGULARITY: all JIT tests passed (10,000 differential programs, concurrent execution)");
     return 0;
 }
