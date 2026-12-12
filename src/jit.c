@@ -50,7 +50,7 @@ static int is_binary_opcode(uint8_t opcode) {
     return opcode == SG_ADD || opcode == SG_SUB || opcode == SG_MUL ||
            opcode == SG_XOR || opcode == SG_AND || opcode == SG_OR ||
            opcode == SG_SHL || opcode == SG_SHR || opcode == SG_EQ ||
-           opcode == SG_ULT;
+           opcode == SG_ULT || opcode == SG_SLT;
 }
 
 static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
