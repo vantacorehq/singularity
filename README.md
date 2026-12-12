@@ -168,6 +168,7 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 - Tests compare native JIT results against an independent C reference evaluator.
 - A deterministic 10,000-program differential corpus exercises all supported arithmetic, bitwise, shift, comparison, and unary operations.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
+- An assembly-level System V ABI probe seeds and verifies all six callee-saved general-purpose registers across a native JIT call.
 - Boundary tests cover the instruction-count and virtual-stack limits.
 - Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, nested-expression identity and annihilator rewrites, malformed IR, and stack discipline.
 - CI builds with both GCC and Clang and executes the generated native code.
