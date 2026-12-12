@@ -113,13 +113,13 @@ The public API is declared in [include/singularity.h](include/singularity.h).
 ## Correctness strategy
 
 - Validation runs before optimization or code generation.
-- The optimizer folds constant unary and binary operations, removes proven left- and right-hand identities and annihilators, and lowers zero-minus-value expressions to native negation.
+- The optimizer tracks complete postfix-expression ranges while folding constants, removing proven identities and annihilators, and lowering zero-minus-value expressions to native negation. Rewrites preserve stack shape even when either operand is a multi-instruction expression.
 - Arithmetic uses unsigned values with defined modulo-2^64 behavior.
 - Tests compare native JIT results against an independent C reference evaluator.
 - A deterministic 2,000-program differential corpus exercises all supported arithmetic, bitwise, shift, comparison, and unary operations.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
 - Boundary tests cover the instruction-count and virtual-stack limits.
-- Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, left/right identity and annihilator rewrites, malformed IR, and stack discipline.
+- Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, nested-expression identity and annihilator rewrites, malformed IR, and stack discipline.
 - CI builds with both GCC and Clang and executes the generated native code.
 
 ## Memory permissions
