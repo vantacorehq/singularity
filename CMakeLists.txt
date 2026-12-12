@@ -35,9 +35,15 @@ endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     foreach(target singularity singularity_example)
-        target_compile_options(${target} PRIVATE
-            -Wall -Wextra -Wpedantic -Werror
-        )
+        if(target STREQUAL "singularity")
+            target_compile_options(${target} PRIVATE
+                "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-Wpedantic;-Werror>"
+            )
+        else()
+            target_compile_options(${target} PRIVATE
+                -Wall -Wextra -Wpedantic -Werror
+            )
+        endif()
     endforeach()
     if(BUILD_TESTING)
         target_compile_options(singularity_tests PRIVATE
