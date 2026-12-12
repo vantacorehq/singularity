@@ -101,6 +101,33 @@ static int is_right_identity(uint8_t opcode, uint64_t value) {
 }
 
 /*
+ * Compare two already-optimized postfix subexpressions without inspecting
+ * structure padding. Non-immediate instructions do not consume immediate.
+ */
+static int same_expression(const sg_instruction *instructions,
+                           size_t left_start, size_t right_start,
+                           size_t end) {
+    const size_t left_length = right_start - left_start;
+    const size_t right_length = end - right_start;
+
+    if (left_length != right_length) {
+        return 0;
+    }
+    for (size_t i = 0; i < left_length; ++i) {
+        const sg_instruction left = instructions[left_start + i];
+        const sg_instruction right = instructions[right_start + i];
+        if (left.opcode != right.opcode) {
+            return 0;
+        }
+        if (left.opcode == SG_PUSH_IMM &&
+            left.immediate != right.immediate) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
  * Postfix IR optimizer. Each live stack value owns an output interval, so
  * rewrites can remove complete expression trees instead of corrupting the
  * postfix stack when an operand contains more than one instruction.
@@ -177,6 +204,28 @@ static size_t optimize(const sg_instruction *input, size_t count,
                     left.start, folded, 1
                 };
                 continue;
+            }
+
+            if (same_expression(output, left.start, right.start, used)) {
+                if (current.opcode == SG_AND || current.opcode == SG_OR) {
+                    used = right.start;
+                    --depth;
+                    values[depth - 1u] = left;
+                    continue;
+                }
+                if (current.opcode == SG_XOR || current.opcode == SG_SUB ||
+                    current.opcode == SG_ULT || current.opcode == SG_EQ) {
+                    const uint64_t folded =
+                        current.opcode == SG_EQ ? 1u : 0u;
+                    output[left.start] =
+                        (sg_instruction){ SG_PUSH_IMM, folded };
+                    used = left.start + 1u;
+                    --depth;
+                    values[depth - 1u] = (sg_opt_value){
+                        left.start, folded, 1
+                    };
+                    continue;
+                }
             }
 
             if (right_identity) {
