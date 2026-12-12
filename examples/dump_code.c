@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
 
     uint64_t execution_result = 0;
     if (sg_jit_call(jit, 3, 7, &execution_result) != SG_OK ||
-        execution_result != 105u) {
+        execution_result != UINT64_C(0x5a5a5a5a5a5a5888)) {
         fprintf(stderr, "spill-heavy native execution mismatch: got %llu\n",
                 (unsigned long long)execution_result);
         goto cleanup;
@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
     }
     output = NULL;
 
-    printf("wrote %zu bytes of x86-64 code to %s\n", code_size, argv[1]);
+    printf("wrote %zu bytes of x86-64 code (%zu spill slots) to %s\n",\n           code_size, sg_jit_spill_slots(jit), argv[1]);
     result = EXIT_SUCCESS;
 
 cleanup:
