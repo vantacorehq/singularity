@@ -78,6 +78,9 @@ void sg_jit_destroy(sg_jit *jit);
 /* Return the number of machine-code bytes generated. */
 size_t sg_jit_code_size(const sg_jit *jit);
 
+/* Return the maximum number of spill slots assigned by the register cache. */
+size_t sg_jit_spill_slots(const sg_jit *jit);
+
 /*
  * Copy the generated machine code into caller-owned storage.
  * A NULL buffer with zero capacity queries the required size. On
