@@ -63,6 +63,7 @@ const char *sg_status_name(sg_status status) {
         case SG_PROGRAM_TOO_LARGE: return "program too large";
         case SG_OUT_OF_MEMORY: return "out of memory";
         case SG_SYSTEM_ERROR: return "system error";
+        case SG_BUFFER_TOO_SMALL: return "buffer too small";
         default: return "unknown status";
     }
 }
@@ -510,4 +511,25 @@ void sg_jit_destroy(sg_jit *jit) {
 
 size_t sg_jit_code_size(const sg_jit *jit) {
     return jit == NULL ? 0u : jit->code_size;
+}
+
+sg_status sg_jit_copy_code(const sg_jit *jit, uint8_t *buffer,
+                            size_t capacity, size_t *required_size) {
+    if (required_size == NULL || jit == NULL || jit->mapping == NULL) {
+        return SG_INVALID_ARGUMENT;
+    }
+
+    *required_size = jit->code_size;
+    if (buffer == NULL && capacity == 0u) {
+        return SG_OK;
+    }
+    if (buffer == NULL) {
+        return SG_INVALID_ARGUMENT;
+    }
+    if (capacity < jit->code_size) {
+        return SG_BUFFER_TOO_SMALL;
+    }
+
+    memcpy(buffer, jit->mapping, jit->code_size);
+    return SG_OK;
 }
