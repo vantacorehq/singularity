@@ -32,6 +32,11 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Run native JIT example
         run: ./build/singularity_example
+      - name: Run differential terminal showcase
+        run: |
+          ./build/singularity_showcase | tee build/showcase.log
+          grep -q 'ALL DIFFERENTIAL CHECKS PASSED' build/showcase.log
+          grep -q 'native calls verified: 12297' build/showcase.log
       - name: Export and disassemble generated machine code
         run: |
           ./build/singularity_dump_code build/singularity-code.bin
