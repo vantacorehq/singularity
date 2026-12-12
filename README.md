@@ -58,6 +58,18 @@ Programs are postfix instruction streams. The two input arguments are exposed as
 
 The validator rejects unknown opcodes, stack underflow, excessive instruction or stack depth, missing returns, and trailing instructions after a return.
 
+## Run the terminal showcase
+
+On Linux x86-64, with CMake, GCC or Clang, and NASM installed, unpack the repository and run:
+
+```sh
+bash run_showcase.sh
+```
+
+The script builds the real JIT runtime, runs the correctness suite, executes three native kernels against an independent reference evaluator over 12,288 deterministic differential vectors, exports machine code for GNU objdump, and runs the checksum-verified benchmark. It exits non-zero on a failed build, test, comparison, or disassembly check.
+
+The showcase prints generated x86-64 bytes, representative inputs and outputs, per-kernel checksums, and a final verification line. It is an executable engineering demonstration, not a prerecorded output.
+
 ## Build
 
 Requirements: CMake 3.20+, Ninja or Make, GCC or Clang, and NASM.
@@ -67,6 +79,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ./build/singularity_example
+./build/singularity_showcase
 ```
 
 Run the instrumented correctness suite with GCC or Clang:
