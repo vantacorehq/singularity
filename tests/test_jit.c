@@ -168,11 +168,18 @@ static int test_invalid_programs(void) {
     const sg_instruction no_return[] = {
         { SG_PUSH_IMM, 1 }
     };
+    const sg_instruction unary_underflow[] = {
+        { SG_NEG, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction unknown_opcode[] = {
+        { 255, 0 }, { SG_RET, 0 }
+    };
     const sg_instruction trailing[] = {
         { SG_PUSH_IMM, 1 }, { SG_RET, 0 }, { SG_PUSH_IMM, 2 }
     };
     const sg_program cases[] = {
         { underflow, 2 }, { no_return, 1 }, { trailing, 3 },
+        { unary_underflow, 2 }, { unknown_opcode, 2 },
         { NULL, 1 }, { underflow, 0 }
     };
 
