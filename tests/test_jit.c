@@ -1,0 +1,226 @@
+#include "singularity.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); \
+        return 1; \
+    } \
+} while (0)
+
+static uint64_t reference(const sg_program *program, uint64_t arg0,
+                          uint64_t arg1) {
+    uint64_t stack[SG_MAX_STACK_DEPTH];
+    size_t depth = 0;
+
+    for (size_t i = 0; i < program->count; ++i) {
+        const sg_instruction *ins = &program->instructions[i];
+        uint64_t right;
+        uint64_t left;
+
+        switch (ins->opcode) {
+            case SG_PUSH_IMM: stack[depth++] = ins->immediate; break;
+            case SG_ARG0: stack[depth++] = arg0; break;
+            case SG_ARG1: stack[depth++] = arg1; break;
+            case SG_ADD:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left + right; break;
+            case SG_SUB:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left - right; break;
+            case SG_MUL:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left * right; break;
+            case SG_XOR:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left ^ right; break;
+            case SG_AND:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left & right; break;
+            case SG_OR:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left | right; break;
+            case SG_RET: return stack[0];
+            default: abort();
+        }
+    }
+    abort();
+}
+
+static int check_program(const sg_instruction *instructions, size_t count,
+                         uint64_t a, uint64_t b) {
+    const sg_program program = { instructions, count };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint64_t actual = 0;
+    const sg_status compiled = sg_compile(&program, &jit, &error);
+
+    if (compiled != SG_OK) {
+        fprintf(stderr, "compile failed at %zu: %s (%s)\n",
+                error.instruction_index, error.message,
+                sg_status_name(compiled));
+        return 1;
+    }
+
+    if (sg_jit_call(jit, a, b, &actual) != SG_OK) {
+        sg_jit_destroy(jit);
+        return 1;
+    }
+
+    const uint64_t expected = reference(&program, a, b);
+    if (actual != expected) {
+        fprintf(stderr, "mismatch: got %" PRIu64 ", expected %" PRIu64 "\n",
+                actual, expected);
+        sg_jit_destroy(jit);
+        return 1;
+    }
+
+    if (sg_jit_code_size(jit) == 0) {
+        sg_jit_destroy(jit);
+        return 1;
+    }
+    sg_jit_destroy(jit);
+    return 0;
+}
+
+static uint64_t random_next(uint64_t *state) {
+    *state ^= *state >> 12;
+    *state ^= *state << 25;
+    *state ^= *state >> 27;
+    return *state * UINT64_C(2685821657736338717);
+}
+
+static int test_basic_arithmetic(void) {
+    const sg_instruction program[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_MUL, 0 },
+        { SG_PUSH_IMM, 17 }, { SG_ADD, 0 },
+        { SG_PUSH_IMM, 0x55 }, { SG_XOR, 0 },
+        { SG_RET, 0 }
+    };
+    CHECK(check_program(program, sizeof(program) / sizeof(program[0]),
+                       1234567, 7654321) == 0);
+    return 0;
+}
+
+static int test_unsigned_wraparound(void) {
+    const sg_instruction program[] = {
+        { SG_PUSH_IMM, UINT64_MAX }, { SG_PUSH_IMM, 1 },
+        { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    CHECK(check_program(program, 4, 0, 0) == 0);
+    return 0;
+}
+
+static int test_constant_folding(void) {
+    const sg_instruction program[] = {
+        { SG_PUSH_IMM, 7 }, { SG_PUSH_IMM, 9 },
+        { SG_MUL, 0 }, { SG_PUSH_IMM, 4 },
+        { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_program input = { program, 6 };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint64_t result = 0;
+
+    CHECK(sg_compile(&input, &jit, &error) == SG_OK);
+    CHECK(sg_jit_code_size(jit) == 13);
+    CHECK(sg_jit_call(jit, 0, 0, &result) == SG_OK);
+    CHECK(result == 67);
+    sg_jit_destroy(jit);
+    return 0;
+}
+
+static int test_argument_order(void) {
+    const sg_instruction program[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 },
+        { SG_SUB, 0 }, { SG_RET, 0 }
+    };
+    CHECK(check_program(program, 4, 100, 37) == 0);
+    CHECK(check_program(program, 4, 37, 100) == 0);
+    return 0;
+}
+
+static int test_invalid_programs(void) {
+    const sg_instruction underflow[] = {
+        { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction no_return[] = {
+        { SG_PUSH_IMM, 1 }
+    };
+    const sg_instruction trailing[] = {
+        { SG_PUSH_IMM, 1 }, { SG_RET, 0 }, { SG_PUSH_IMM, 2 }
+    };
+    const sg_program cases[] = {
+        { underflow, 2 }, { no_return, 1 }, { trailing, 3 },
+        { NULL, 1 }, { underflow, 0 }
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        sg_jit *jit = NULL;
+        sg_error error;
+        CHECK(sg_compile(&cases[i], &jit, &error) != SG_OK);
+        CHECK(jit == NULL);
+        CHECK(error.message[0] != '\0');
+    }
+    return 0;
+}
+
+static int test_differential_corpus(void) {
+    uint64_t seed = UINT64_C(0x9e3779b97f4a7c15);
+
+    for (size_t trial = 0; trial < 2000; ++trial) {
+        sg_instruction instructions[160];
+        size_t count = 0;
+        size_t depth = 0;
+        const size_t operations = 12u + (size_t)(random_next(&seed) % 48u);
+
+        instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
+        ++depth;
+
+        for (size_t i = 0; i < operations; ++i) {
+            const uint64_t choice = random_next(&seed);
+            if (depth < 2 || (choice & 3u) == 0u) {
+                instructions[count++] =
+                    (sg_instruction){ SG_PUSH_IMM, random_next(&seed) };
+                ++depth;
+            } else {
+                static const uint8_t binary_ops[] = {
+                    SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND, SG_OR
+                };
+                instructions[count++] = (sg_instruction){
+                    binary_ops[(choice >> 8) % 6u], 0
+                };
+                --depth;
+            }
+        }
+
+        while (depth > 1) {
+            instructions[count++] = (sg_instruction){ SG_ADD, 0 };
+            --depth;
+        }
+        instructions[count++] = (sg_instruction){ SG_RET, 0 };
+
+        if (check_program(instructions, count, random_next(&seed),
+                          random_next(&seed)) != 0) {
+            fprintf(stderr, "differential trial %zu failed\n", trial);
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+int main(void) {
+    CHECK(test_basic_arithmetic() == 0);
+    CHECK(test_unsigned_wraparound() == 0);
+    CHECK(test_constant_folding() == 0);
+    CHECK(test_argument_order() == 0);
+    CHECK(test_invalid_programs() == 0);
+    CHECK(test_differential_corpus() == 0);
+    puts("SINGULARITY: all JIT tests passed (2,000 differential programs)");
+    return 0;
+}
