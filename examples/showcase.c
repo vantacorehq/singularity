@@ -122,7 +122,7 @@ int main(void) {
     static const sg_instruction bit_mix[] = {
         {SG_ARG0,0}, {SG_ARG1,0}, {SG_XOR,0}, {SG_PUSH_IMM,17},
         {SG_SHL,0}, {SG_ARG0,0}, {SG_PUSH_IMM,11}, {SG_SHR,0},
-        {SG_XOR,0}, {SG_ADD,0}, {SG_RET,0}
+        {SG_XOR,0}, {SG_RET,0}
     };
     static const sg_instruction predicate[] = {
         {SG_ARG0,0}, {SG_ARG1,0}, {SG_ULT,0},
