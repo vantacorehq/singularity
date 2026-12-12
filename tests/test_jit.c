@@ -535,6 +535,80 @@ static int test_machine_code_export(void) {
     return 0;
 }
 
+
+static int test_differential_boundary_matrix(void) {
+    static const uint64_t boundaries[] = {
+        0, 1, 2, 3, 7, 31, 32, 63, 64, 65,
+        UINT64_C(0x7fffffffffffffff), UINT64_MAX,
+        UINT64_C(0x8000000000000000),
+        UINT64_C(0xaaaaaaaaaaaaaaaa),
+        UINT64_C(0x5555555555555555)
+    };
+    static const uint8_t binary_ops[] = {
+        SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND,
+        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT
+    };
+    uint64_t seed = UINT64_C(0xd1b54a32d192ed03);
+
+    for (size_t trial = 0; trial < 1024; ++trial) {
+        sg_instruction instructions[128];
+        size_t count = 0;
+        size_t depth = 0;
+        const size_t operations = 8u + (size_t)(random_next(&seed) % 32u);
+
+        instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
+        ++depth;
+        for (size_t i = 0; i < operations; ++i) {
+            const uint64_t choice = random_next(&seed);
+            if (depth < 2u || (choice & 3u) == 0u) {
+                instructions[count++] = (sg_instruction){
+                    SG_PUSH_IMM, random_next(&seed)
+                };
+                ++depth;
+            } else if ((choice & 7u) == 1u) {
+                instructions[count++] = (sg_instruction){
+                    (choice & 0x100u) != 0u ? SG_NEG : SG_NOT, 0
+                };
+            } else {
+                instructions[count++] = (sg_instruction){
+                    binary_ops[(choice >> 8) % 10u], 0
+                };
+                --depth;
+            }
+        }
+        while (depth > 1u) {
+            instructions[count++] = (sg_instruction){ SG_ADD, 0 };
+            --depth;
+        }
+        instructions[count++] = (sg_instruction){ SG_RET, 0 };
+
+        const sg_program program = { instructions, count };
+        sg_jit *jit = NULL;
+        sg_error error;
+        CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+
+        for (size_t i = 0; i < sizeof(boundaries) / sizeof(boundaries[0]); ++i) {
+            const uint64_t a = boundaries[i];
+            const uint64_t b = boundaries[
+                (i * 7u + trial) %
+                (sizeof(boundaries) / sizeof(boundaries[0]))];
+            uint64_t actual = 0;
+            const uint64_t expected = reference(&program, a, b);
+            CHECK(sg_jit_call(jit, a, b, &actual) == SG_OK);
+            if (actual != expected) {
+                fprintf(stderr,
+                        "boundary differential mismatch: program=%zu input=%zu "
+                        "got=%016" PRIx64 " expected=%016" PRIx64 "\n",
+                        trial, i, actual, expected);
+                sg_jit_destroy(jit);
+                return 1;
+            }
+        }
+        sg_jit_destroy(jit);
+    }
+    return 0;
+}
+
 int main(void) {
     CHECK(test_basic_arithmetic() == 0);
     CHECK(test_unsigned_wraparound() == 0);
@@ -551,6 +625,7 @@ int main(void) {
     CHECK(test_system_v_callee_saved_registers() == 0);
     CHECK(test_machine_code_export() == 0);
     CHECK(test_differential_corpus() == 0);
-    puts("SINGULARITY: all JIT tests passed (10,000 differential programs, concurrent execution)");
+    CHECK(test_differential_boundary_matrix() == 0);
+    puts("SINGULARITY: all JIT tests passed (10,000 random programs + 15,360 boundary executions, concurrent execution)");
     return 0;
 }
