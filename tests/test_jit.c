@@ -206,7 +206,8 @@ static int test_differential_corpus(void) {
         const size_t operations = 12u + (size_t)(random_next(&seed) % 48u);
 
         instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
-        ++depth;
+        instructions[count++] = (sg_instruction){ SG_ARG1, 0 };
+        depth = 2;
 
         for (size_t i = 0; i < operations; ++i) {
             const uint64_t choice = random_next(&seed);
@@ -565,7 +566,8 @@ static int test_differential_boundary_matrix(void) {
         const size_t operations = 8u + (size_t)(random_next(&seed) % 32u);
 
         instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
-        ++depth;
+        instructions[count++] = (sg_instruction){ SG_ARG1, 0 };
+        depth = 2;
         for (size_t i = 0; i < operations; ++i) {
             const uint64_t choice = random_next(&seed);
             if (depth < 2u || (choice & 3u) == 0u) {
