@@ -61,6 +61,18 @@ static uint64_t reference(const sg_program *program, uint64_t arg0,
                 right = stack[--depth]; left = stack[--depth];
                 stack[depth++] = (left ^ UINT64_C(0x8000000000000000)) <
                     (right ^ UINT64_C(0x8000000000000000)) ? 1u : 0u; break;
+            case SG_ROL: {
+                right = stack[--depth]; left = stack[--depth];
+                const unsigned count = (unsigned)(right & 63u);
+                stack[depth++] = (left << count) |
+                    (left >> ((64u - count) & 63u)); break;
+            }
+            case SG_ROR: {
+                right = stack[--depth]; left = stack[--depth];
+                const unsigned count = (unsigned)(right & 63u);
+                stack[depth++] = (left >> count) |
+                    (left << ((64u - count) & 63u)); break;
+            }
             case SG_NEG:
                 stack[depth - 1u] = 0u - stack[depth - 1u]; break;
             case SG_NOT:
@@ -256,10 +268,11 @@ static int test_differential_corpus(void) {
                 } else {
                     static const uint8_t binary_ops[] = {
                         SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND,
-                        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT
+                        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT,
+                        SG_ROL, SG_ROR
                     };
                     instructions[count++] = (sg_instruction){
-                        binary_ops[(choice >> 8) % 11u], 0
+                        binary_ops[(choice >> 8) % 13u], 0
                     };
                     --depth;
                 }
@@ -314,6 +327,18 @@ static int test_extended_integer_ops(void) {
     CHECK(check_program(signed_less_than, 4,
                         UINT64_C(0x7fffffffffffffff),
                         UINT64_C(0x8000000000000000)) == 0);
+    const sg_instruction rotate_left[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_ROL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction rotate_right[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_ROR, 0 }, { SG_RET, 0 }
+    };
+    static const uint64_t rotate_counts[] = { 0, 1, 2, 7, 31, 32, 63, 64, 65, 127 };
+    for (size_t i = 0; i < sizeof(rotate_counts) / sizeof(rotate_counts[0]); ++i) {
+        const uint64_t value = UINT64_C(0x8123456789abcdef);
+        CHECK(check_program(rotate_left, 4, value, rotate_counts[i]) == 0);
+        CHECK(check_program(rotate_right, 4, value, rotate_counts[i]) == 0);
+    }
     return 0;
 }
 
