@@ -95,7 +95,7 @@ cmake --build build-bench --parallel
 ./build-bench/singularity_benchmark
 ```
 
-The benchmark checks matching checksums before reporting JIT and reference-interpreter timing. Results are measurements, not enforced performance claims.
+The benchmark warms both paths, alternates measurement order, collects five samples, reports medians and ranges, and verifies a matching checksum after every sample. Results are measurements, not enforced performance claims.
 
 The example compiles and executes:
 
