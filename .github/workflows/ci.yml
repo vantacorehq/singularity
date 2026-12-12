@@ -34,3 +34,24 @@ jobs:
         run: ./build/singularity_example
       - name: Run checksum-verified throughput benchmark
         run: ./build/singularity_benchmark
+
+  sanitizers:
+    name: GCC / AddressSanitizer + UndefinedBehaviorSanitizer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build nasm
+      - name: Configure instrumented build
+        run: cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSG_ENABLE_SANITIZERS=ON
+      - name: Build
+        run: cmake --build build-sanitized --parallel
+      - name: Test with runtime instrumentation
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-sanitized --output-on-failure
+      - name: Run native JIT example
+        run: ./build-sanitized/singularity_example
