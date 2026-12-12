@@ -470,6 +470,38 @@ static int test_optimizer_nested_expression_rewrites(void) {
     return 0;
 }
 
+static int test_machine_code_export(void) {
+    const sg_instruction instructions[] = {
+        { SG_ARG0, 0 }, { SG_RET, 0 }
+    };
+    const sg_program program = { instructions, 2 };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint8_t bytes[64];
+    size_t required = 0;
+    uint64_t result = 0;
+
+    CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    CHECK(sg_jit_copy_code(jit, NULL, 0, &required) == SG_OK);
+    CHECK(required == sg_jit_code_size(jit));
+    CHECK(required >= 5u && required <= sizeof(bytes));
+    CHECK(sg_jit_copy_code(jit, bytes, required - 1u, &required) ==
+          SG_BUFFER_TOO_SMALL);
+    CHECK(required == sg_jit_code_size(jit));
+    CHECK(sg_jit_copy_code(jit, bytes, sizeof(bytes), &required) == SG_OK);
+    CHECK(bytes[0] == 0xf3 && bytes[1] == 0x0f &&
+          bytes[2] == 0x1e && bytes[3] == 0xfa);
+    CHECK(bytes[required - 1u] == 0xc3);
+    CHECK(sg_jit_copy_code(jit, NULL, 1u, &required) == SG_INVALID_ARGUMENT);
+    CHECK(sg_jit_copy_code(jit, bytes, sizeof(bytes), NULL) ==
+          SG_INVALID_ARGUMENT);
+    CHECK(strcmp(sg_status_name(SG_BUFFER_TOO_SMALL), "buffer too small") == 0);
+    CHECK(sg_jit_call(jit, UINT64_C(0x123456789abcdef0), 0, &result) == SG_OK);
+    CHECK(result == UINT64_C(0x123456789abcdef0));
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 int main(void) {
     CHECK(test_basic_arithmetic() == 0);
     CHECK(test_unsigned_wraparound() == 0);
@@ -483,6 +515,7 @@ int main(void) {
     CHECK(test_invalid_programs() == 0);
     CHECK(test_validation_limits() == 0);
     CHECK(test_concurrent_execution() == 0);
+    CHECK(test_machine_code_export() == 0);
     CHECK(test_differential_corpus() == 0);
     puts("SINGULARITY: all JIT tests passed (2,000 differential programs, concurrent execution)");
     return 0;
