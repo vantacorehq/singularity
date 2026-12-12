@@ -78,6 +78,15 @@ ctest --test-dir build-sanitized --output-on-failure
 ./build-sanitized/singularity_example
 ```
 
+Export a real generated function as a raw x86-64 binary and inspect it with GNU binutils:
+
+```sh
+./build/singularity_dump_code build/generated.bin
+objdump -D -b binary -m i386:x86-64 build/generated.bin
+```
+
+The exporter writes the exact byte sequence owned by the JIT handle; it does not create a second executable mapping.
+
 Build the optional throughput benchmark with:
 
 ```sh
