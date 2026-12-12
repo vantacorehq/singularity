@@ -211,8 +211,16 @@ static int test_differential_corpus(void) {
         for (size_t i = 0; i < operations; ++i) {
             const uint64_t choice = random_next(&seed);
             if (depth < 2 || (choice & 3u) == 0u) {
-                instructions[count++] =
-                    (sg_instruction){ SG_PUSH_IMM, random_next(&seed) };
+                const uint64_t source = random_next(&seed);
+                if ((source & 3u) == 0u) {
+                    instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
+                } else if ((source & 3u) == 1u) {
+                    instructions[count++] = (sg_instruction){ SG_ARG1, 0 };
+                } else {
+                    instructions[count++] = (sg_instruction){
+                        SG_PUSH_IMM, random_next(&seed)
+                    };
+                }
                 ++depth;
             } else {
                 if (depth >= 1 && (choice & 7u) == 1u) {
@@ -561,9 +569,16 @@ static int test_differential_boundary_matrix(void) {
         for (size_t i = 0; i < operations; ++i) {
             const uint64_t choice = random_next(&seed);
             if (depth < 2u || (choice & 3u) == 0u) {
-                instructions[count++] = (sg_instruction){
-                    SG_PUSH_IMM, random_next(&seed)
-                };
+                const uint64_t source = random_next(&seed);
+                if ((source & 3u) == 0u) {
+                    instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
+                } else if ((source & 3u) == 1u) {
+                    instructions[count++] = (sg_instruction){ SG_ARG1, 0 };
+                } else {
+                    instructions[count++] = (sg_instruction){
+                        SG_PUSH_IMM, random_next(&seed)
+                    };
+                }
                 ++depth;
             } else if ((choice & 7u) == 1u) {
                 instructions[count++] = (sg_instruction){
