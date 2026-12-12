@@ -183,6 +183,9 @@ static int test_invalid_programs(void) {
         { NULL, 1 }, { underflow, 0 }
     };
 
+    const sg_program valid = { underflow, 2 };
+    CHECK(sg_compile(&valid, NULL, NULL) == SG_INVALID_ARGUMENT);
+
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         sg_jit *jit = NULL;
         sg_error error;
@@ -501,7 +504,12 @@ static int test_machine_code_export(void) {
     size_t required = 0;
     uint64_t result = 0;
 
+    CHECK(sg_jit_code_size(NULL) == 0u);
+    CHECK(sg_jit_call(NULL, 1, 2, &result) == SG_INVALID_ARGUMENT);
     CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    CHECK(sg_jit_call(jit, 1, 2, NULL) == SG_INVALID_ARGUMENT);
+    CHECK(sg_jit_copy_code(NULL, bytes, sizeof(bytes), &required) ==
+          SG_INVALID_ARGUMENT);
     CHECK(sg_jit_copy_code(jit, NULL, 0, &required) == SG_OK);
     CHECK(required == sg_jit_code_size(jit));
     CHECK(required >= 5u && required < sizeof(exact));
@@ -523,6 +531,7 @@ static int test_machine_code_export(void) {
     CHECK(sg_jit_call(jit, UINT64_C(0x123456789abcdef0), 0, &result) == SG_OK);
     CHECK(result == UINT64_C(0x123456789abcdef0));
     sg_jit_destroy(jit);
+    sg_jit_destroy(NULL);
     return 0;
 }
 
