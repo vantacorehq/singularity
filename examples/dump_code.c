@@ -4,7 +4,54 @@
 #include <stdlib.h>
 
 int main(int argc, char **argv) {
-    const sg_instruction instructions[] = {\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 1 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 2 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 3 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 4 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 5 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 6 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 7 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 8 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 9 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 10 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_RET, 0 }\n    };
+    const sg_instruction instructions[] = {
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 1 },
+        { SG_ADD, 0 },
+        { SG_ARG1, 0 },
+        { SG_PUSH_IMM, 2 },
+        { SG_ADD, 0 },
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 3 },
+        { SG_ADD, 0 },
+        { SG_ARG1, 0 },
+        { SG_PUSH_IMM, 4 },
+        { SG_ADD, 0 },
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 5 },
+        { SG_ADD, 0 },
+        { SG_ARG1, 0 },
+        { SG_PUSH_IMM, 6 },
+        { SG_ADD, 0 },
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 7 },
+        { SG_ADD, 0 },
+        { SG_ARG1, 0 },
+        { SG_PUSH_IMM, 8 },
+        { SG_ADD, 0 },
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, 9 },
+        { SG_ADD, 0 },
+        { SG_ARG1, 0 },
+        { SG_PUSH_IMM, 10 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_ADD, 0 },
+        { SG_PUSH_IMM, 7 },
+        { SG_MUL, 0 },
+        { SG_PUSH_IMM, UINT64_C(0x5a5a5a5a5a5a5a5a) },
+        { SG_XOR, 0 },
+        { SG_PUSH_IMM, 3 },
+        { SG_ADD, 0 },
+        { SG_RET, 0 }
+    };
     const sg_program program = {
         instructions, sizeof(instructions) / sizeof(instructions[0])
     };
@@ -76,7 +123,8 @@ int main(int argc, char **argv) {
     }
     output = NULL;
 
-    printf("wrote %zu bytes of x86-64 code (%zu spill slots) to %s\n",\n           code_size, sg_jit_spill_slots(jit), argv[1]);
+    printf("wrote %zu bytes of x86-64 code (%zu spill slots) to %s\n",
+           code_size, sg_jit_spill_slots(jit), argv[1]);
     result = EXIT_SUCCESS;
 
 cleanup:
