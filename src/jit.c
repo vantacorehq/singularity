@@ -443,7 +443,7 @@ static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
         !code_u8(code, (uint8_t)(0xC0u |
             ((source & 7u) << 3u) | (destination & 7u)))) return 0;
 
-    if (opcode == SG_EQ || opcode == SG_ULT) {
+    if (opcode == SG_EQ || opcode == SG_ULT || opcode == SG_SLT) {
         const uint8_t condition = opcode == SG_EQ ? 0x94u :
             (opcode == SG_SLT ? 0x9Cu : 0x92u);
         const uint8_t byte_rex = (uint8_t)(0x40u |
