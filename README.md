@@ -181,9 +181,10 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 - The optimizer tracks complete postfix-expression ranges while folding constants, removing proven identities and annihilators, and lowering zero-minus-value expressions to native negation. Rewrites preserve stack shape even when either operand is a multi-instruction expression.
 - Arithmetic uses unsigned values with defined modulo-2^64 behavior.
 - Tests compare native JIT results against an independent C reference evaluator.
-- A deterministic 10,000-program differential corpus exercises all supported arithmetic, bitwise, shift, comparison, and unary operations.
+- A deterministic 10,000-program differential corpus exercises both ABI arguments, all supported arithmetic, bitwise, shift, comparison, and unary operations; generated expressions mix `ARG0`, `ARG1`, and 64-bit immediates.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
 - An assembly-level System V ABI probe seeds and verifies all six callee-saved general-purpose registers across a native JIT call.
+- A second deterministic corpus compiles 1,024 programs and checks each against 15 boundary-value pairs (15,360 native/reference comparisons), with both ABI arguments present in every generated program.
 - Boundary tests cover the instruction-count and virtual-stack limits.
 - Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, nested-expression identity and annihilator rewrites, malformed IR, and stack discipline.
 - CI builds with both GCC and Clang and executes the generated native code.
