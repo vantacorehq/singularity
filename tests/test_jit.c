@@ -734,7 +734,7 @@ static int test_differential_boundary_matrix(void) {
     };
     static const uint8_t binary_ops[] = {
         SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND,
-        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT
+        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT
     };
     uint64_t seed = UINT64_C(0xd1b54a32d192ed03);
 
@@ -767,7 +767,7 @@ static int test_differential_boundary_matrix(void) {
                 };
             } else {
                 instructions[count++] = (sg_instruction){
-                    binary_ops[(choice >> 8) % 10u], 0
+                    binary_ops[(choice >> 8) % 11u], 0
                 };
                 --depth;
             }
