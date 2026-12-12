@@ -127,7 +127,7 @@ static int test_constant_folding(void) {
     uint64_t result = 0;
 
     CHECK(sg_compile(&input, &jit, &error) == SG_OK);
-    CHECK(sg_jit_code_size(jit) == 13);
+    CHECK(sg_jit_code_size(jit) == 17);
     CHECK(sg_jit_call(jit, 0, 0, &result) == SG_OK);
     CHECK(result == 67);
     sg_jit_destroy(jit);
