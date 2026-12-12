@@ -237,15 +237,6 @@ static int test_differential_corpus(void) {
 
         const uint64_t arg0 = random_next(&seed);
         const uint64_t arg1 = random_next(&seed);
-        fprintf(stderr, "trial=%zu count=%zu depth=%zu arg0=%" PRIu64 " arg1=%" PRIu64 "\\n",
-                trial, count, depth, arg0, arg1);
-        if (trial == 28) {
-            for (size_t j = 0; j < count; ++j) {
-                fprintf(stderr, "%zu: op=%u imm=%" PRIu64 "\\n",
-                        j, instructions[j].opcode, instructions[j].immediate);
-            }
-        }
-        fflush(stderr);
         if (check_program(instructions, count, arg0, arg1) != 0) {
             fprintf(stderr, "differential trial %zu failed\n", trial);
             return 1;
@@ -449,19 +440,50 @@ static int test_concurrent_execution(void) {
     return 0;
 }
 
+static int test_optimizer_nested_expression_rewrites(void) {
+    const sg_instruction right_annihilator[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_PUSH_IMM, 0 }, { SG_MUL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction left_identity[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 },
+        { SG_ADD, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction left_annihilator[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 },
+        { SG_ADD, 0 }, { SG_MUL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction zero_minus_expression[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 },
+        { SG_ADD, 0 }, { SG_SUB, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction right_identity[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_PUSH_IMM, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+
+    CHECK(check_program(right_annihilator, 6, 91, 0) == 0);
+    CHECK(check_program(left_identity, 6, 91, 0) == 0);
+    CHECK(check_program(left_annihilator, 6, 91, 0) == 0);
+    CHECK(check_program(zero_minus_expression, 6, 91, 0) == 0);
+    CHECK(check_program(right_identity, 6, 91, 0) == 0);
+    return 0;
+}
+
 int main(void) {
-    fprintf(stderr, "basic\\n"); CHECK(test_basic_arithmetic() == 0);
-    fprintf(stderr, "wrap\\n"); CHECK(test_unsigned_wraparound() == 0);
-    fprintf(stderr, "fold\\n"); CHECK(test_constant_folding() == 0);
-    fprintf(stderr, "identity\\n"); CHECK(test_optimizer_identities() == 0);
-    fprintf(stderr, "unary-left\\n"); CHECK(test_optimizer_unary_and_left_identities() == 0);
-    fprintf(stderr, "right-annihilator-zero-sub\\n"); CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
-    fprintf(stderr, "arg-order\\n"); CHECK(test_argument_order() == 0);
-    fprintf(stderr, "extended\\n"); CHECK(test_extended_integer_ops() == 0);
-    fprintf(stderr, "invalid\\n"); CHECK(test_invalid_programs() == 0);
-    fprintf(stderr, "limits\\n"); CHECK(test_validation_limits() == 0);
-    fprintf(stderr, "concurrent\\n"); CHECK(test_concurrent_execution() == 0);
-    fprintf(stderr, "differential\\n"); CHECK(test_differential_corpus() == 0);
+    CHECK(test_basic_arithmetic() == 0);
+    CHECK(test_unsigned_wraparound() == 0);
+    CHECK(test_constant_folding() == 0);
+    CHECK(test_optimizer_identities() == 0);
+    CHECK(test_optimizer_unary_and_left_identities() == 0);
+    CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
+    CHECK(test_optimizer_nested_expression_rewrites() == 0);
+    CHECK(test_argument_order() == 0);
+    CHECK(test_extended_integer_ops() == 0);
+    CHECK(test_invalid_programs() == 0);
+    CHECK(test_validation_limits() == 0);
+    CHECK(test_concurrent_execution() == 0);
+    CHECK(test_differential_corpus() == 0);
     puts("SINGULARITY: all JIT tests passed (2,000 differential programs, concurrent execution)");
     return 0;
 }
