@@ -22,30 +22,6 @@ struct sg_jit {
     sg_native_fn function;
 };
 
-extern uint8_t *sg_emit_endbr64(uint8_t *dst);
-extern uint8_t *sg_emit_mov_rax_imm64(uint8_t *dst, uint64_t value);
-extern uint8_t *sg_emit_push_rax(uint8_t *dst);
-extern uint8_t *sg_emit_pop_rax(uint8_t *dst);
-extern uint8_t *sg_emit_pop_r10(uint8_t *dst);
-extern uint8_t *sg_emit_mov_rax_rdi(uint8_t *dst);
-extern uint8_t *sg_emit_mov_rax_rsi(uint8_t *dst);
-extern uint8_t *sg_emit_add_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_sub_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_imul_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_xor_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_and_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_or_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_mov_rcx_r10(uint8_t *dst);
-extern uint8_t *sg_emit_shl_rax_cl(uint8_t *dst);
-extern uint8_t *sg_emit_shr_rax_cl(uint8_t *dst);
-extern uint8_t *sg_emit_cmp_rax_r10(uint8_t *dst);
-extern uint8_t *sg_emit_sete_al(uint8_t *dst);
-extern uint8_t *sg_emit_setb_al(uint8_t *dst);
-extern uint8_t *sg_emit_movzx_rax_al(uint8_t *dst);
-extern uint8_t *sg_emit_neg_rax(uint8_t *dst);
-extern uint8_t *sg_emit_not_rax(uint8_t *dst);
-extern uint8_t *sg_emit_ret(uint8_t *dst);
-
 static void set_error(sg_error *error, sg_status code, size_t index,
                       const char *message) {
     if (error == NULL) {
@@ -366,88 +342,270 @@ static sg_status validate(const sg_program *program, sg_error *error) {
     return SG_OK;
 }
 
-static uint8_t *emit_instruction(uint8_t *cursor,
-                                const sg_instruction *instruction) {
-    switch (instruction->opcode) {
-        case SG_PUSH_IMM:
-            cursor = sg_emit_mov_rax_imm64(cursor, instruction->immediate);
-            return sg_emit_push_rax(cursor);
-        case SG_ARG0:
-            cursor = sg_emit_mov_rax_rdi(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_ARG1:
-            cursor = sg_emit_mov_rax_rsi(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_ADD:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_add_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_SUB:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_sub_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_MUL:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_imul_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_XOR:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_xor_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_AND:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_and_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_OR:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_or_rax_r10(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_SHL:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_mov_rcx_r10(cursor);
-            cursor = sg_emit_shl_rax_cl(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_SHR:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_mov_rcx_r10(cursor);
-            cursor = sg_emit_shr_rax_cl(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_EQ:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_cmp_rax_r10(cursor);
-            cursor = sg_emit_sete_al(cursor);
-            cursor = sg_emit_movzx_rax_al(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_ULT:
-            cursor = sg_emit_pop_r10(cursor);
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_cmp_rax_r10(cursor);
-            cursor = sg_emit_setb_al(cursor);
-            cursor = sg_emit_movzx_rax_al(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_NEG:
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_neg_rax(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_NOT:
-            cursor = sg_emit_pop_rax(cursor);
-            cursor = sg_emit_not_rax(cursor);
-            return sg_emit_push_rax(cursor);
-        case SG_RET:
-            cursor = sg_emit_pop_rax(cursor);
-            return sg_emit_ret(cursor);
-        default:
-            return cursor;
+
+#define SG_ALLOCATABLE_REGISTERS 6u
+#define SG_SPILL_FRAME_BYTES (SG_MAX_STACK_DEPTH * sizeof(uint64_t))
+
+typedef struct sg_code_buffer {
+    uint8_t *bytes;
+    size_t capacity;
+    size_t used;
+} sg_code_buffer;
+
+typedef struct sg_value_location {
+    int reg;
+    size_t spill_slot;
+} sg_value_location;
+
+/* RAX, RDX, R8, R9, R10 and R11. RCX is reserved for variable shifts. */
+static const unsigned sg_registers[SG_ALLOCATABLE_REGISTERS] = {
+    0u, 2u, 8u, 9u, 10u, 11u
+};
+
+static int code_u8(sg_code_buffer *code, uint8_t value) {
+    if (code->used >= code->capacity) return 0;
+    code->bytes[code->used++] = value;
+    return 1;
+}
+
+static int code_u32(sg_code_buffer *code, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) {
+        if (!code_u8(code, (uint8_t)(value >> (i * 8u)))) return 0;
     }
+    return 1;
+}
+
+static int code_u64(sg_code_buffer *code, uint64_t value) {
+    for (unsigned i = 0; i < 8; ++i) {
+        if (!code_u8(code, (uint8_t)(value >> (i * 8u)))) return 0;
+    }
+    return 1;
+}
+
+static int emit_mov_imm64(sg_code_buffer *code, unsigned destination,
+                          uint64_t value) {
+    const uint8_t rex = (uint8_t)(0x48u | (destination >= 8u ? 1u : 0u));
+    return code_u8(code, rex) &&
+           code_u8(code, (uint8_t)(0xB8u + (destination & 7u))) &&
+           code_u64(code, value);
+}
+
+/* Encode MOV r64, r64 (destination <- source). */
+static int emit_mov_reg(sg_code_buffer *code, unsigned destination,
+                        unsigned source) {
+    const uint8_t rex = (uint8_t)(0x48u |
+        (source >= 8u ? 4u : 0u) | (destination >= 8u ? 1u : 0u));
+    const uint8_t modrm = (uint8_t)(0xC0u |
+        ((source & 7u) << 3u) | (destination & 7u));
+    return code_u8(code, rex) && code_u8(code, 0x89u) &&
+           code_u8(code, modrm);
+}
+
+/* Encode MOV [RSP + disp32], reg or MOV reg, [RSP + disp32]. */
+static int emit_spill_access(sg_code_buffer *code, unsigned reg,
+                             size_t slot, int load) {
+    const uint32_t displacement = (uint32_t)(slot * sizeof(uint64_t));
+    const uint8_t rex = (uint8_t)(0x48u | (reg >= 8u ? 4u : 0u));
+    return code_u8(code, rex) &&
+           code_u8(code, load ? 0x8Bu : 0x89u) &&
+           code_u8(code, (uint8_t)(0x84u | ((reg & 7u) << 3u))) &&
+           code_u8(code, 0x24u) && code_u32(code, displacement);
+}
+
+static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
+                           unsigned destination, unsigned source) {
+    uint8_t rex = (uint8_t)(0x48u |
+        (source >= 8u ? 4u : 0u) | (destination >= 8u ? 1u : 0u));
+    uint8_t operation = 0;
+    switch (opcode) {
+        case SG_ADD: operation = 0x01u; break;
+        case SG_SUB: operation = 0x29u; break;
+        case SG_XOR: operation = 0x31u; break;
+        case SG_AND: operation = 0x21u; break;
+        case SG_OR:  operation = 0x09u; break;
+        case SG_EQ:
+        case SG_ULT: operation = 0x39u; break;
+        case SG_MUL:
+            return code_u8(code, rex) && code_u8(code, 0x0Fu) &&
+                code_u8(code, 0xAFu) &&
+                code_u8(code, (uint8_t)(0xC0u |
+                    ((destination & 7u) << 3u) | (source & 7u)));
+        default: return 0;
+    }
+    if (!code_u8(code, rex) || !code_u8(code, operation) ||
+        !code_u8(code, (uint8_t)(0xC0u |
+            ((source & 7u) << 3u) | (destination & 7u)))) return 0;
+
+    if (opcode == SG_EQ || opcode == SG_ULT) {
+        const uint8_t condition = opcode == SG_EQ ? 0x94u : 0x92u;
+        const uint8_t byte_rex = (uint8_t)(0x40u |
+            (destination >= 8u ? 1u : 0u));
+        const uint8_t byte_modrm = (uint8_t)(0xC0u | (destination & 7u));
+        const uint8_t wide_rex = (uint8_t)(0x48u |
+            (destination >= 8u ? 5u : 0u));
+        return code_u8(code, byte_rex) && code_u8(code, 0x0Fu) &&
+            code_u8(code, condition) && code_u8(code, byte_modrm) &&
+            code_u8(code, wide_rex) && code_u8(code, 0x0Fu) &&
+            code_u8(code, 0xB6u) && code_u8(code, byte_modrm);
+    }
+    return 1;
+}
+
+static int emit_unary_reg(sg_code_buffer *code, uint8_t opcode,
+                          unsigned reg) {
+    const uint8_t rex = (uint8_t)(0x48u | (reg >= 8u ? 1u : 0u));
+    const uint8_t extension = opcode == SG_NEG ? 3u : 2u;
+    return code_u8(code, rex) && code_u8(code, 0xF7u) &&
+        code_u8(code, (uint8_t)(0xC0u | (extension << 3u) | (reg & 7u)));
+}
+
+static int emit_shift_reg(sg_code_buffer *code, uint8_t opcode,
+                          unsigned destination, unsigned count_reg) {
+    if (!emit_mov_reg(code, 1u, count_reg)) return 0; /* RCX <- count */
+    const uint8_t rex = (uint8_t)(0x48u |
+        (destination >= 8u ? 1u : 0u));
+    const uint8_t extension = opcode == SG_SHL ? 4u : 5u;
+    return code_u8(code, rex) && code_u8(code, 0xD3u) &&
+        code_u8(code, (uint8_t)(0xC0u |
+            (extension << 3u) | (destination & 7u)));
+}
+
+static int find_free_register(const int used[SG_ALLOCATABLE_REGISTERS]) {
+    for (size_t i = 0; i < SG_ALLOCATABLE_REGISTERS; ++i) {
+        if (!used[i]) return (int)i;
+    }
+    return -1;
+}
+
+static int register_index(unsigned reg) {
+    for (size_t i = 0; i < SG_ALLOCATABLE_REGISTERS; ++i) {
+        if (sg_registers[i] == reg) return (int)i;
+    }
+    return -1;
+}
+
+static int spill_oldest(sg_code_buffer *code, sg_value_location *stack,
+                        size_t depth,
+                        int used[SG_ALLOCATABLE_REGISTERS],
+                        size_t *spill_count) {
+    for (size_t i = 0; i < depth; ++i) {
+        if (stack[i].reg >= 0) {
+            const unsigned reg = (unsigned)stack[i].reg;
+            const int index = register_index(reg);
+            if (index < 0 || *spill_count >= SG_MAX_STACK_DEPTH ||
+                !emit_spill_access(code, reg, *spill_count, 0)) return 0;
+            stack[i].spill_slot = (*spill_count)++;
+            stack[i].reg = -1;
+            used[index] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int ensure_value_register(sg_code_buffer *code,
+                                 sg_value_location *value,
+                                 int used[SG_ALLOCATABLE_REGISTERS]) {
+    if (value->reg >= 0) return 1;
+    const int index = find_free_register(used);
+    if (index < 0 ||
+        !emit_spill_access(code, sg_registers[index], value->spill_slot, 1)) {
+        return 0;
+    }
+    value->reg = (int)sg_registers[index];
+    used[index] = 1;
+    return 1;
+}
+
+/*
+ * Stack-cache register allocator. The six newest live values remain in
+ * caller-saved GPRs; older values are spilled to a bounded RSP-relative frame.
+ * Operators execute directly on allocated registers and never use PUSH/POP.
+ */
+static int emit_register_program(const sg_instruction *instructions,
+                                 size_t count, uint8_t *destination,
+                                 size_t capacity, size_t *emitted) {
+    sg_code_buffer code = { destination, capacity, 0 };
+    sg_value_location stack[SG_MAX_STACK_DEPTH];
+    int used[SG_ALLOCATABLE_REGISTERS] = { 0 };
+    size_t depth = 0;
+    size_t spill_count = 0;
+
+    /* ENDBR64 followed by a fixed, 16-byte-aligned spill frame. */
+    if (!code_u8(&code, 0xF3u) || !code_u8(&code, 0x0Fu) ||
+        !code_u8(&code, 0x1Eu) || !code_u8(&code, 0xFAu) ||
+        !code_u8(&code, 0x48u) || !code_u8(&code, 0x81u) ||
+        !code_u8(&code, 0xECu) ||
+        !code_u32(&code, (uint32_t)SG_SPILL_FRAME_BYTES)) return 0;
+
+    for (size_t i = 0; i < count; ++i) {
+        const sg_instruction ins = instructions[i];
+
+        if (ins.opcode == SG_PUSH_IMM || ins.opcode == SG_ARG0 ||
+            ins.opcode == SG_ARG1) {
+            int index = find_free_register(used);
+            if (index < 0) {
+                if (!spill_oldest(&code, stack, depth, used, &spill_count))
+                    return 0;
+                index = find_free_register(used);
+            }
+            if (index < 0) return 0;
+            const unsigned reg = sg_registers[index];
+            int ok = 0;
+            if (ins.opcode == SG_PUSH_IMM) {
+                ok = emit_mov_imm64(&code, reg, ins.immediate);
+            } else {
+                ok = emit_mov_reg(&code, reg,
+                                  ins.opcode == SG_ARG0 ? 7u : 6u);
+            }
+            if (!ok) return 0;
+            used[index] = 1;
+            stack[depth++] = (sg_value_location){ (int)reg, 0 };
+            continue;
+        }
+
+        if (ins.opcode == SG_NEG || ins.opcode == SG_NOT) {
+            if (!ensure_value_register(&code, &stack[depth - 1u], used) ||
+                !emit_unary_reg(&code, ins.opcode,
+                                (unsigned)stack[depth - 1u].reg)) return 0;
+            continue;
+        }
+
+        if (ins.opcode == SG_RET) {
+            if (!ensure_value_register(&code, &stack[0], used)) return 0;
+            if (!emit_mov_reg(&code, 0u, (unsigned)stack[0].reg) ||
+                !code_u8(&code, 0x48u) || !code_u8(&code, 0x81u) ||
+                !code_u8(&code, 0xC4u) ||
+                !code_u32(&code, (uint32_t)SG_SPILL_FRAME_BYTES) ||
+                !code_u8(&code, 0xC3u)) return 0;
+            *emitted = code.used;
+            return 1;
+        }
+
+        if (is_binary_opcode(ins.opcode)) {
+            sg_value_location *left = &stack[depth - 2u];
+            sg_value_location *right = &stack[depth - 1u];
+            if (!ensure_value_register(&code, left, used) ||
+                !ensure_value_register(&code, right, used)) return 0;
+
+            const unsigned left_reg = (unsigned)left->reg;
+            const unsigned right_reg = (unsigned)right->reg;
+            int ok;
+            if (ins.opcode == SG_SHL || ins.opcode == SG_SHR) {
+                ok = emit_shift_reg(&code, ins.opcode, left_reg, right_reg);
+            } else {
+                ok = emit_binary_reg(&code, ins.opcode, left_reg, right_reg);
+            }
+            if (!ok) return 0;
+            const int right_index = register_index(right_reg);
+            if (right_index < 0) return 0;
+            used[right_index] = 0;
+            --depth;
+            continue;
+        }
+        return 0;
+    }
+    return 0;
 }
 
 sg_status sg_compile(const sg_program *program, sg_jit **out,
@@ -545,30 +703,15 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
         return SG_SYSTEM_ERROR;
     }
 
-    cursor = sg_emit_endbr64((uint8_t *)mapping);
-    for (size_t i = 0; i < optimized_count; ++i) {
-        /*
-         * Encode each IR operation into bounded scratch storage first. The
-         * executable mapping is updated only after the complete instruction
-         * has been measured and its destination range has been checked.
-         */
-        uint8_t encoded[16];
-        uint8_t *encoded_end = emit_instruction(encoded, &optimized[i]);
-        const size_t encoded_size = (size_t)(encoded_end - encoded);
-        const size_t emitted_size = (size_t)(cursor - (uint8_t *)mapping);
-
-        if (encoded_size > sizeof(encoded) || emitted_size > capacity ||
-            encoded_size > capacity - emitted_size) {
-            free(optimized);
-            (void)munmap(mapping_base, mapping_size);
-            set_error(error, SG_SYSTEM_ERROR, i,
-                      "machine-code instruction exceeds reserved output bounds");
-            return SG_SYSTEM_ERROR;
-        }
-
-        memcpy(cursor, encoded, encoded_size);
-        cursor += encoded_size;
+    if (!emit_register_program(optimized, optimized_count,
+                               (uint8_t *)mapping, capacity, &emitted_size)) {
+        free(optimized);
+        (void)munmap(mapping_base, mapping_size);
+        set_error(error, SG_SYSTEM_ERROR, 0,
+                  "register allocation or machine-code emission failed");
+        return SG_SYSTEM_ERROR;
     }
+    cursor = (uint8_t *)mapping + emitted_size;
     free(optimized);
 
     __builtin___clear_cache((char *)mapping, (char *)cursor);
