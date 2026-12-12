@@ -178,7 +178,7 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 ## Correctness strategy
 
 - Validation runs before optimization or code generation.
-- The optimizer tracks complete postfix-expression ranges while folding constants, removing proven identities and annihilators, and lowering zero-minus-value expressions to native negation. Rewrites preserve stack shape even when either operand is a multi-instruction expression.
+- The optimizer tracks complete postfix-expression ranges while folding constants, removing proven identities and annihilators, and lowering zero-minus-value expressions to native negation. Rewrites preserve stack shape even when either operand is a multi-instruction expression. It also recognizes structurally identical optimized subexpressions: XOR/SUB/ULT become zero, EQ becomes one, and AND/OR retain one copy of the expression. Tests verify both result equivalence and the generated code-size reduction.
 - Arithmetic uses unsigned values with defined modulo-2^64 behavior.
 - Tests compare native JIT results against an independent C reference evaluator.
 - A deterministic 10,000-program differential corpus exercises both ABI arguments, all supported arithmetic, bitwise, shift, comparison, and unary operations; generated expressions mix `ARG0`, `ARG1`, and 64-bit immediates.
