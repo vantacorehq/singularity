@@ -350,6 +350,13 @@ static sg_status validate(const sg_program *program, sg_error *error) {
 #define SG_ALLOCATABLE_REGISTERS 6u
 #define SG_SPILL_FRAME_BYTES (SG_MAX_STACK_DEPTH * sizeof(uint64_t))
 
+/* The generated function makes no calls; preserve the ABI's 16-byte frame
+ * granularity so any future call-emitting backend change must be explicit. */
+_Static_assert((SG_SPILL_FRAME_BYTES % 16u) == 0u,
+               "JIT spill frame must preserve 16-byte stack alignment");
+_Static_assert(SG_SPILL_FRAME_BYTES <= UINT32_MAX,
+               "JIT spill frame must fit the emitted imm32 stack adjustment");
+
 typedef struct sg_code_buffer {
     uint8_t *bytes;
     size_t capacity;
