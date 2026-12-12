@@ -75,6 +75,13 @@ static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
     }
 }
 
+static int is_right_identity(uint8_t opcode, uint64_t value) {
+    return ((opcode == SG_ADD || opcode == SG_SUB ||
+             opcode == SG_XOR || opcode == SG_OR) && value == 0) ||
+           (opcode == SG_MUL && value == 1) ||
+           (opcode == SG_AND && value == UINT64_MAX);
+}
+
 /* Local constant folding over postfix IR. Unsigned arithmetic is intentional. */
 static size_t optimize(const sg_instruction *input, size_t count,
                        sg_instruction *output) {
@@ -91,6 +98,13 @@ static size_t optimize(const sg_instruction *input, size_t count,
                 output[used - 2].immediate,
                 output[used - 1].immediate);
             output[used - 2].immediate = value;
+            --used;
+            continue;
+        }
+
+        if (is_binary_opcode(current.opcode) && used >= 2 &&
+            output[used - 1].opcode == SG_PUSH_IMM &&
+            is_right_identity(current.opcode, output[used - 1].immediate)) {
             --used;
             continue;
         }
