@@ -470,6 +470,25 @@ static int test_optimizer_nested_expression_rewrites(void) {
     return 0;
 }
 
+extern uint64_t sg_test_call_preserving_callee_saved(
+    const sg_jit *jit, uint64_t arg0, uint64_t arg1, uint64_t *result);
+
+static int test_system_v_callee_saved_registers(void) {
+    const sg_instruction instructions[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_program program = { instructions, 4 };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint64_t result = 0;
+
+    CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    CHECK(sg_test_call_preserving_callee_saved(jit, 19, 23, &result) == 0);
+    CHECK(result == 42);
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 static int test_machine_code_export(void) {
     const sg_instruction instructions[] = {
         { SG_ARG0, 0 }, { SG_RET, 0 }
@@ -520,6 +539,7 @@ int main(void) {
     CHECK(test_invalid_programs() == 0);
     CHECK(test_validation_limits() == 0);
     CHECK(test_concurrent_execution() == 0);
+    CHECK(test_system_v_callee_saved_registers() == 0);
     CHECK(test_machine_code_export() == 0);
     CHECK(test_differential_corpus() == 0);
     puts("SINGULARITY: all JIT tests passed (10,000 differential programs, concurrent execution)");
