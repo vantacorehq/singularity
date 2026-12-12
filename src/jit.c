@@ -98,95 +98,125 @@ static int is_right_identity(uint8_t opcode, uint64_t value) {
            ((opcode == SG_SHL || opcode == SG_SHR) && value == 0);
 }
 
-/* Local constant folding over postfix IR. Unsigned arithmetic is intentional. */
+/*
+ * Postfix IR optimizer. Each live stack value owns an output interval, so
+ * rewrites can remove complete expression trees instead of corrupting the
+ * postfix stack when an operand contains more than one instruction.
+ */
+typedef struct sg_opt_value {
+    size_t start;
+    uint64_t constant;
+    int is_constant;
+} sg_opt_value;
+
 static size_t optimize(const sg_instruction *input, size_t count,
                        sg_instruction *output) {
+    sg_opt_value values[SG_MAX_STACK_DEPTH];
+    size_t depth = 0;
     size_t used = 0;
 
     for (size_t i = 0; i < count; ++i) {
         const sg_instruction current = input[i];
 
-        if ((current.opcode == SG_NEG || current.opcode == SG_NOT) &&
-            used >= 1 && output[used - 1].opcode == SG_PUSH_IMM) {
-            uint64_t value = output[used - 1].immediate;
-            output[used - 1].immediate = current.opcode == SG_NEG
-                ? UINT64_C(0) - value : ~value;
+        if (current.opcode == SG_PUSH_IMM ||
+            current.opcode == SG_ARG0 || current.opcode == SG_ARG1) {
+            output[used] = current;
+            values[depth++] = (sg_opt_value){
+                used, current.immediate, current.opcode == SG_PUSH_IMM
+            };
+            ++used;
             continue;
         }
 
-        if (is_binary_opcode(current.opcode) && used >= 2 &&
-            output[used - 2].opcode == SG_PUSH_IMM &&
-            output[used - 1].opcode == SG_PUSH_IMM) {
-            const uint64_t value = fold_binary(
-                current.opcode,
-                output[used - 2].immediate,
-                output[used - 1].immediate);
-            output[used - 2].immediate = value;
-            --used;
-            continue;
-        }
-
-        if (is_binary_opcode(current.opcode) && used >= 2 &&
-            output[used - 1].opcode == SG_PUSH_IMM &&
-            is_right_identity(current.opcode, output[used - 1].immediate)) {
-            --used;
-            continue;
-        }
-
-        if (is_binary_opcode(current.opcode) && used >= 2 &&
-            output[used - 1].opcode == SG_PUSH_IMM) {
-            const uint64_t right = output[used - 1].immediate;
-            const int annihilator =
-                ((current.opcode == SG_MUL || current.opcode == SG_AND) &&
-                 right == 0) ||
-                (current.opcode == SG_OR && right == UINT64_MAX);
-
-            if (annihilator) {
-                output[used - 2] = (sg_instruction){
-                    SG_PUSH_IMM,
-                    current.opcode == SG_OR ? UINT64_MAX : 0
+        if (current.opcode == SG_NEG || current.opcode == SG_NOT) {
+            sg_opt_value *value = &values[depth - 1u];
+            if (value->is_constant) {
+                value->constant = current.opcode == SG_NEG
+                    ? UINT64_C(0) - value->constant : ~value->constant;
+                output[value->start] = (sg_instruction){
+                    SG_PUSH_IMM, value->constant
                 };
-                --used;
-                continue;
+                used = value->start + 1u;
+            } else {
+                output[used++] = current;
             }
+            continue;
         }
 
-        if (is_binary_opcode(current.opcode) && used >= 2 &&
-            output[used - 2].opcode == SG_PUSH_IMM) {
-            const uint64_t left = output[used - 2].immediate;
-            const int left_identity =
-                ((current.opcode == SG_ADD || current.opcode == SG_XOR ||
-                  current.opcode == SG_OR) && left == 0) ||
-                (current.opcode == SG_MUL && left == 1) ||
-                (current.opcode == SG_AND && left == UINT64_MAX);
+        if (is_binary_opcode(current.opcode)) {
+            const sg_opt_value left = values[depth - 2u];
+            const sg_opt_value right = values[depth - 1u];
+            const int right_identity = right.is_constant &&
+                is_right_identity(current.opcode, right.constant);
+            const int right_annihilator = right.is_constant &&
+                (((current.opcode == SG_MUL || current.opcode == SG_AND) &&
+                  right.constant == 0) ||
+                 (current.opcode == SG_OR &&
+                  right.constant == UINT64_MAX));
+            const int left_identity = left.is_constant &&
+                (((current.opcode == SG_ADD || current.opcode == SG_XOR ||
+                   current.opcode == SG_OR) && left.constant == 0) ||
+                 (current.opcode == SG_MUL && left.constant == 1) ||
+                 (current.opcode == SG_AND && left.constant == UINT64_MAX));
+            const int left_annihilator = left.is_constant &&
+                (((current.opcode == SG_MUL || current.opcode == SG_AND ||
+                   current.opcode == SG_SHL || current.opcode == SG_SHR) &&
+                  left.constant == 0) ||
+                 (current.opcode == SG_OR &&
+                  left.constant == UINT64_MAX));
 
-            if (left_identity) {
-                output[used - 2] = output[used - 1];
-                --used;
+            if (left.is_constant && right.is_constant) {
+                const uint64_t folded = fold_binary(
+                    current.opcode, left.constant, right.constant);
+                output[left.start] = (sg_instruction){ SG_PUSH_IMM, folded };
+                used = left.start + 1u;
+                --depth;
+                values[depth - 1u] = (sg_opt_value){
+                    left.start, folded, 1
+                };
                 continue;
             }
 
-            if (current.opcode == SG_SUB && left == 0) {
-                output[used - 2] = output[used - 1];
-                --used;
-                output[used++] = (sg_instruction){ SG_NEG, 0 };
+            if (right_identity) {
+                used = right.start;
+                --depth;
                 continue;
             }
 
-            if ((current.opcode == SG_MUL || current.opcode == SG_AND ||
-                 current.opcode == SG_SHL || current.opcode == SG_SHR) &&
-                left == 0) {
-                output[used - 2] = (sg_instruction){ SG_PUSH_IMM, 0 };
-                --used;
+            if (right_annihilator || left_annihilator) {
+                const uint64_t folded =
+                    current.opcode == SG_OR ? UINT64_MAX : 0;
+                output[left.start] = (sg_instruction){
+                    SG_PUSH_IMM, folded
+                };
+                used = left.start + 1u;
+                --depth;
+                values[depth - 1u] = (sg_opt_value){
+                    left.start, folded, 1
+                };
                 continue;
             }
 
-            if (current.opcode == SG_OR && left == UINT64_MAX) {
-                output[used - 2] =
-                    (sg_instruction){ SG_PUSH_IMM, UINT64_MAX };
-                --used;
+            if (left_identity || (current.opcode == SG_SUB &&
+                                  left.is_constant && left.constant == 0)) {
+                const size_t right_length = used - right.start;
+                memmove(&output[left.start], &output[right.start],
+                        right_length * sizeof(*output));
+                used = left.start + right_length;
+                if (current.opcode == SG_SUB) {
+                    output[used++] = (sg_instruction){ SG_NEG, 0 };
+                }
+                --depth;
+                values[depth - 1u] = (sg_opt_value){
+                    left.start, 0, 0
+                };
                 continue;
             }
+
+            output[used++] = current;
+            --depth;
+            values[depth - 1u] = (sg_opt_value){ left.start, 0, 0 };
+            continue;
         }
 
         output[used++] = current;
