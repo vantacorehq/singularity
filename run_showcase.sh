@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 fail() {
@@ -16,7 +16,7 @@ for tool in cmake cc nasm objdump; do
     command -v "$tool" >/dev/null 2>&1 || fail "missing required tool: $tool"
 done
 
-BUILD_DIR="\${BUILD_DIR:-build}"
+BUILD_DIR="${BUILD_DIR:-build}"
 
 printf '\n== SINGULARITY: reproducible native execution ==\n'
 printf 'source: %s\nbuild:  %s\n\n' "$ROOT" "$BUILD_DIR"
