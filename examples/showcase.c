@@ -159,7 +159,7 @@ int main(void) {
     if (color) printf("\033[1;32m");
     puts("\nALL DIFFERENTIAL CHECKS PASSED");
     if (color) printf("\033[0m");
-    printf("native calls verified: %u\n", 3u * (VECTORS + 3u));
+    printf("native calls executed: %u\n", 3u * (VECTORS + 3u));
     printf("aggregate checksum: %016" PRIx64 "\n", checksum);
     puts("SINGULARITY: generated native code executed and checked.");
     return EXIT_SUCCESS;
