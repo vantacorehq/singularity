@@ -21,6 +21,12 @@ typedef enum sg_opcode {
     SG_XOR,
     SG_AND,
     SG_OR,
+    SG_SHL,
+    SG_SHR,
+    SG_EQ,
+    SG_ULT,
+    SG_NEG,
+    SG_NOT,
     SG_RET
 } sg_opcode;
 
