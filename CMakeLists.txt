@@ -7,6 +7,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+option(SG_BUILD_BENCHMARKS "Build the JIT throughput benchmark" OFF)
+
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
    NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     message(FATAL_ERROR "SINGULARITY currently targets Linux x86-64.")
@@ -26,6 +28,11 @@ set_target_properties(singularity PROPERTIES
 add_executable(singularity_example examples/arithmetic.c)
 target_link_libraries(singularity_example PRIVATE singularity)
 
+if(SG_BUILD_BENCHMARKS)
+    add_executable(singularity_benchmark benchmarks/throughput.c)
+    target_link_libraries(singularity_benchmark PRIVATE singularity)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)
@@ -35,7 +42,11 @@ if(BUILD_TESTING)
 endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(target singularity singularity_example)
+    set(compile_targets singularity singularity_example)
+    if(SG_BUILD_BENCHMARKS)
+        list(APPEND compile_targets singularity_benchmark)
+    endif()
+    foreach(target ${compile_targets})
         if(target STREQUAL "singularity")
             target_compile_options(${target} PRIVATE
                 "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-Wpedantic;-Werror>"
