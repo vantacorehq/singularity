@@ -40,6 +40,9 @@ set_target_properties(singularity PROPERTIES
 add_executable(singularity_example examples/arithmetic.c)
 target_link_libraries(singularity_example PRIVATE singularity)
 
+add_executable(singularity_dump_code examples/dump_code.c)
+target_link_libraries(singularity_dump_code PRIVATE singularity)
+
 if(SG_BUILD_BENCHMARKS)
     add_executable(singularity_benchmark benchmarks/throughput.c)
     target_link_libraries(singularity_benchmark PRIVATE singularity)
@@ -54,7 +57,7 @@ if(BUILD_TESTING)
 endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    set(compile_targets singularity singularity_example)
+    set(compile_targets singularity singularity_example singularity_dump_code)
     if(SG_BUILD_BENCHMARKS)
         list(APPEND compile_targets singularity_benchmark)
     endif()
