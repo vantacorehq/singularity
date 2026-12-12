@@ -28,7 +28,6 @@ endif()
 
 add_library(singularity STATIC
     src/jit.c
-    src/x86_64/emit.asm
 )
 target_include_directories(singularity PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
