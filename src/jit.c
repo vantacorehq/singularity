@@ -411,7 +411,10 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     size_t optimized_count;
     size_t capacity;
     size_t code_mapping_size;
+    size_t page_bytes;
+    size_t guard_bytes;
     size_t mapping_size;
+    sg_program optimized_program;
     long page_size;
     sg_status status;
 
@@ -438,24 +441,41 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     }
     optimized_count = optimize(program->instructions, program->count, optimized);
 
+    /* Revalidate compiler output before it can reach the machine-code emitter. */
+    optimized_program = (sg_program){ optimized, optimized_count };
+    status = validate(&optimized_program, error);
+    if (status != SG_OK) {
+        free(optimized);
+        set_error(error, SG_SYSTEM_ERROR, 0,
+                  "optimizer produced invalid intermediate representation");
+        return SG_SYSTEM_ERROR;
+    }
+
     /* Worst case is 11 bytes per IR instruction; 16 leaves bounded headroom. */
     capacity = optimized_count * 16u + 16u;
     page_size = sysconf(_SC_PAGESIZE);
-    if (page_size <= 0 ||
-        capacity > SIZE_MAX - ((size_t)page_size - 1u)) {
+    if (page_size <= 0) {
         free(optimized);
         set_error(error, SG_SYSTEM_ERROR, 0, "cannot determine memory page size");
         return SG_SYSTEM_ERROR;
     }
-    code_mapping_size = ((capacity + (size_t)page_size - 1u) /
-                         (size_t)page_size) * (size_t)page_size;
-    if (code_mapping_size > SIZE_MAX - 2u * (size_t)page_size) {
+    page_bytes = (size_t)page_size;
+    if (capacity > SIZE_MAX - (page_bytes - 1u) ||
+        page_bytes > SIZE_MAX / 2u) {
+        free(optimized);
+        set_error(error, SG_PROGRAM_TOO_LARGE, 0,
+                  "page-aligned code mapping size overflow");
+        return SG_PROGRAM_TOO_LARGE;
+    }
+    code_mapping_size = ((capacity + page_bytes - 1u) / page_bytes) * page_bytes;
+    guard_bytes = page_bytes * 2u;
+    if (code_mapping_size > SIZE_MAX - guard_bytes) {
         free(optimized);
         set_error(error, SG_PROGRAM_TOO_LARGE, 0,
                   "guarded code mapping size overflow");
         return SG_PROGRAM_TOO_LARGE;
     }
-    mapping_size = code_mapping_size + 2u * (size_t)page_size;
+    mapping_size = code_mapping_size + guard_bytes;
 
     /*
      * Keep one inaccessible page on either side of the code region. The
@@ -468,7 +488,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
         set_error(error, SG_OUT_OF_MEMORY, 0, "mmap failed for guarded code buffer");
         return SG_OUT_OF_MEMORY;
     }
-    mapping = (uint8_t *)mapping_base + (size_t)page_size;
+    mapping = (uint8_t *)mapping_base + page_bytes;
     if (mprotect(mapping, code_mapping_size, PROT_READ | PROT_WRITE) != 0) {
         (void)munmap(mapping_base, mapping_size);
         free(optimized);
