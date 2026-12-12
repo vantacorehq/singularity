@@ -34,6 +34,15 @@ extern uint8_t *sg_emit_imul_rax_r10(uint8_t *dst);
 extern uint8_t *sg_emit_xor_rax_r10(uint8_t *dst);
 extern uint8_t *sg_emit_and_rax_r10(uint8_t *dst);
 extern uint8_t *sg_emit_or_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_mov_rcx_r10(uint8_t *dst);
+extern uint8_t *sg_emit_shl_rax_cl(uint8_t *dst);
+extern uint8_t *sg_emit_shr_rax_cl(uint8_t *dst);
+extern uint8_t *sg_emit_cmp_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_sete_al(uint8_t *dst);
+extern uint8_t *sg_emit_setb_al(uint8_t *dst);
+extern uint8_t *sg_emit_movzx_rax_al(uint8_t *dst);
+extern uint8_t *sg_emit_neg_rax(uint8_t *dst);
+extern uint8_t *sg_emit_not_rax(uint8_t *dst);
 extern uint8_t *sg_emit_ret(uint8_t *dst);
 
 static void set_error(sg_error *error, sg_status code, size_t index,
@@ -60,7 +69,9 @@ const char *sg_status_name(sg_status status) {
 
 static int is_binary_opcode(uint8_t opcode) {
     return opcode == SG_ADD || opcode == SG_SUB || opcode == SG_MUL ||
-           opcode == SG_XOR || opcode == SG_AND || opcode == SG_OR;
+           opcode == SG_XOR || opcode == SG_AND || opcode == SG_OR ||
+           opcode == SG_SHL || opcode == SG_SHR || opcode == SG_EQ ||
+           opcode == SG_ULT;
 }
 
 static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
@@ -71,6 +82,10 @@ static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
         case SG_XOR: return left ^ right;
         case SG_AND: return left & right;
         case SG_OR:  return left | right;
+        case SG_SHL: return left << (right & 63u);
+        case SG_SHR: return left >> (right & 63u);
+        case SG_EQ:  return left == right ? 1u : 0u;
+        case SG_ULT: return left < right ? 1u : 0u;
         default:     return 0;
     }
 }
@@ -79,7 +94,8 @@ static int is_right_identity(uint8_t opcode, uint64_t value) {
     return ((opcode == SG_ADD || opcode == SG_SUB ||
              opcode == SG_XOR || opcode == SG_OR) && value == 0) ||
            (opcode == SG_MUL && value == 1) ||
-           (opcode == SG_AND && value == UINT64_MAX);
+           ((opcode == SG_AND) && value == UINT64_MAX) ||
+           ((opcode == SG_SHL || opcode == SG_SHR) && value == 0);
 }
 
 /* Local constant folding over postfix IR. Unsigned arithmetic is intentional. */
@@ -158,12 +174,25 @@ static sg_status validate(const sg_program *program, sg_error *error) {
             case SG_XOR:
             case SG_AND:
             case SG_OR:
+            case SG_SHL:
+            case SG_SHR:
+            case SG_EQ:
+            case SG_ULT:
                 if (depth < 2) {
                     set_error(error, SG_INVALID_PROGRAM, i,
                               "binary operation requires two stack values");
                     return SG_INVALID_PROGRAM;
                 }
                 --depth;
+                break;
+
+            case SG_NEG:
+            case SG_NOT:
+                if (depth < 1) {
+                    set_error(error, SG_INVALID_PROGRAM, i,
+                              "unary operation requires one stack value");
+                    return SG_INVALID_PROGRAM;
+                }
                 break;
 
             case SG_RET:
@@ -233,6 +262,40 @@ static uint8_t *emit_instruction(uint8_t *cursor,
             cursor = sg_emit_pop_r10(cursor);
             cursor = sg_emit_pop_rax(cursor);
             cursor = sg_emit_or_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_SHL:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_mov_rcx_r10(cursor);
+            cursor = sg_emit_shl_rax_cl(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_SHR:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_mov_rcx_r10(cursor);
+            cursor = sg_emit_shr_rax_cl(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_EQ:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_cmp_rax_r10(cursor);
+            cursor = sg_emit_sete_al(cursor);
+            cursor = sg_emit_movzx_rax_al(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_ULT:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_cmp_rax_r10(cursor);
+            cursor = sg_emit_setb_al(cursor);
+            cursor = sg_emit_movzx_rax_al(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_NEG:
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_neg_rax(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_NOT:
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_not_rax(cursor);
             return sg_emit_push_rax(cursor);
         case SG_RET:
             cursor = sg_emit_pop_rax(cursor);
