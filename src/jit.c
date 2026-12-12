@@ -490,14 +490,14 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
 
     __builtin___clear_cache((char *)mapping, (char *)cursor);
     if (mprotect(mapping, code_mapping_size, PROT_READ | PROT_EXEC) != 0) {
-        (void)munmap(mapping, mapping_size);
+        (void)munmap(mapping_base, mapping_size);
         set_error(error, SG_SYSTEM_ERROR, 0, "mprotect failed for executable code");
         return SG_SYSTEM_ERROR;
     }
 
     jit = calloc(1, sizeof(*jit));
     if (jit == NULL) {
-        (void)munmap(mapping, mapping_size);
+        (void)munmap(mapping_base, mapping_size);
         set_error(error, SG_OUT_OF_MEMORY, 0, "cannot allocate JIT handle");
         return SG_OUT_OF_MEMORY;
     }
