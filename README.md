@@ -56,7 +56,7 @@ Programs are postfix instruction streams. The two input arguments are exposed as
 | `ADD`, `SUB`, `MUL` | Unsigned 64-bit arithmetic; overflow wraps modulo 2^64 |
 | `XOR`, `AND`, `OR` | 64-bit bitwise operation |
 | `SHL`, `SHR` | Logical shifts; shift count is masked to 0–63 |
-| `EQ`, `ULT` | Equality and unsigned less-than; result is 0 or 1 |
+| `EQ`, `ULT`, `SLT` | Equality, unsigned less-than, and signed two's-complement less-than; result is 0 or 1 |
 | `NEG`, `NOT` | Two's-complement negation and bitwise complement |
 | `RET` | Return the single remaining stack value |
 
@@ -185,7 +185,7 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 - The optimizer tracks complete postfix-expression ranges while folding constants, removing proven identities and annihilators, and lowering zero-minus-value expressions to native negation. Rewrites preserve stack shape even when either operand is a multi-instruction expression. It also recognizes structurally identical optimized subexpressions: XOR/SUB/ULT become zero, EQ becomes one, and AND/OR retain one copy of the expression. Tests verify both result equivalence and the generated code-size reduction.
 - Arithmetic uses unsigned values with defined modulo-2^64 behavior.
 - Tests compare native JIT results against an independent C reference evaluator.
-- A deterministic 10,000-program differential corpus exercises both ABI arguments, all supported arithmetic, bitwise, shift, comparison, and unary operations; generated expressions mix `ARG0`, `ARG1`, and 64-bit immediates.
+- A deterministic 10,000-program differential corpus exercises both ABI arguments, all supported arithmetic, bitwise, shift, signed/unsigned comparison, and unary operations; generated expressions mix `ARG0`, `ARG1`, and 64-bit immediates.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
 - A register-cached backend allocates live stack values across six caller-saved GPRs and spills excess live values into reusable frame slots. Spill frames are sized to actual maximum slot pressure, and the public API exposes the allocated spill-slot count. The backend emits arithmetic directly between registers rather than using PUSH/POP for every IR operation.
 - A spill-reuse stress test repeatedly exceeds the six-register cache across 100 deep-stack batches, checking the final result against a closed-form reference.
