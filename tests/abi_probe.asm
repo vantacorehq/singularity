@@ -34,7 +34,7 @@ sg_test_call_preserving_callee_saved:
     mov rsi, [rsp + 8]
     mov rdx, [rsp + 16]
     mov rcx, [rsp + 24]
-    call sg_jit_call
+    call sg_jit_call wrt ..plt
     mov [rsp + 32], rax
 
     xor eax, eax
