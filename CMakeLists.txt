@@ -28,8 +28,9 @@ target_link_libraries(singularity_example PRIVATE singularity)
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Threads REQUIRED)
     add_executable(singularity_tests tests/test_jit.c)
-    target_link_libraries(singularity_tests PRIVATE singularity)
+    target_link_libraries(singularity_tests PRIVATE singularity Threads::Threads)
     add_test(NAME singularity_tests COMMAND singularity_tests)
 endif()
 
