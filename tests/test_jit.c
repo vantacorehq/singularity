@@ -558,6 +558,11 @@ static int test_optimizer_identical_subexpressions(void) {
         { SG_ARG1, 0 }, { SG_PUSH_IMM, 5 }, { SG_OR, 0 },
         { SG_ULT, 0 }, { SG_RET, 0 }
     };
+    const sg_instruction slt_same[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 5 }, { SG_OR, 0 },
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 5 }, { SG_OR, 0 },
+        { SG_SLT, 0 }, { SG_RET, 0 }
+    };
     const sg_instruction and_same[] = {
         { SG_ARG0, 0 }, { SG_PUSH_IMM, 9 }, { SG_ADD, 0 },
         { SG_ARG0, 0 }, { SG_PUSH_IMM, 9 }, { SG_ADD, 0 },
@@ -578,6 +583,7 @@ static int test_optimizer_identical_subexpressions(void) {
     size_t sub_size = 0;
     size_t eq_size = 0;
     size_t ult_size = 0;
+    size_t slt_size = 0;
     size_t and_duplicate_size = 0;
     size_t and_single_size = 0;
     size_t or_duplicate_size = 0;
@@ -587,6 +593,7 @@ static int test_optimizer_identical_subexpressions(void) {
     CHECK(check_program(sub_same, 8, 7, UINT64_C(0xfedcba9876543210)) == 0);
     CHECK(check_program(eq_same, 8, UINT64_MAX, 0) == 0);
     CHECK(check_program(ult_same, 8, 0, UINT64_MAX) == 0);
+    CHECK(check_program(slt_same, 8, UINT64_MAX, 0) == 0);
     CHECK(check_program(and_same, 8, UINT64_C(0xabcdef), 0) == 0);
     CHECK(check_program(or_same, 8, 0, UINT64_C(0xdeadbeef)) == 0);
 
@@ -594,8 +601,9 @@ static int test_optimizer_identical_subexpressions(void) {
     CHECK(compiled_code_size(sub_same, 8, &sub_size) == 0);
     CHECK(compiled_code_size(eq_same, 8, &eq_size) == 0);
     CHECK(compiled_code_size(ult_same, 8, &ult_size) == 0);
+    CHECK(compiled_code_size(slt_same, 8, &slt_size) == 0);
     CHECK(xor_size > 0u && xor_size == sub_size &&
-          xor_size == eq_size && xor_size == ult_size);
+          xor_size == eq_size && xor_size == ult_size && xor_size == slt_size);
     CHECK(compiled_code_size(and_same, 8, &and_duplicate_size) == 0);
     CHECK(compiled_code_size(and_once, 4, &and_single_size) == 0);
     CHECK(compiled_code_size(or_same, 8, &or_duplicate_size) == 0);
