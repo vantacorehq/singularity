@@ -348,6 +348,7 @@ static int test_optimizer_unary_and_left_identities(void) {
     sg_error error;
     CHECK(sg_compile(&optimized, &jit, &error) == SG_OK);
     CHECK(sg_jit_code_size(jit) > 0u);
+    CHECK(sg_jit_spill_slots(jit) == 0u);
     sg_jit_destroy(jit);
     return 0;
 }
@@ -417,6 +418,7 @@ static int test_register_allocator_spill_reuse(void) {
     CHECK(sg_jit_call(jit, arg0, arg1, &result) == SG_OK);
     CHECK(result == expected);
     CHECK(sg_jit_code_size(jit) > 0u);
+    CHECK(sg_jit_spill_slots(jit) > 0u);
     sg_jit_destroy(jit);
     return 0;
 }
