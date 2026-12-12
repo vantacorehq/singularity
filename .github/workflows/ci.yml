@@ -36,7 +36,7 @@ jobs:
         run: |
           ./build/singularity_showcase | tee build/showcase.log
           grep -q 'ALL DIFFERENTIAL CHECKS PASSED' build/showcase.log
-          grep -q 'native calls verified: 12297' build/showcase.log
+          grep -q 'native calls executed: 12297' build/showcase.log
       - name: Export and disassemble generated machine code
         run: |
           ./build/singularity_dump_code build/singularity-code.bin
