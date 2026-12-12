@@ -59,7 +59,8 @@ static uint64_t reference(const sg_program *program, uint64_t arg0,
                 stack[depth++] = left < right ? 1u : 0u; break;
             case SG_SLT:
                 right = stack[--depth]; left = stack[--depth];
-                stack[depth++] = (int64_t)left < (int64_t)right ? 1u : 0u; break;
+                stack[depth++] = (left ^ UINT64_C(0x8000000000000000)) <
+                    (right ^ UINT64_C(0x8000000000000000)) ? 1u : 0u; break;
             case SG_NEG:
                 stack[depth - 1u] = 0u - stack[depth - 1u]; break;
             case SG_NOT:
