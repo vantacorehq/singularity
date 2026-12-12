@@ -446,10 +446,12 @@ static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
         const uint8_t byte_modrm = (uint8_t)(0xC0u | (destination & 7u));
         const uint8_t wide_rex = (uint8_t)(0x48u |
             (destination >= 8u ? 5u : 0u));
+        const uint8_t wide_modrm = (uint8_t)(0xC0u |
+            ((destination & 7u) << 3u) | (destination & 7u));
         return code_u8(code, byte_rex) && code_u8(code, 0x0Fu) &&
             code_u8(code, condition) && code_u8(code, byte_modrm) &&
             code_u8(code, wide_rex) && code_u8(code, 0x0Fu) &&
-            code_u8(code, 0xB6u) && code_u8(code, byte_modrm);
+            code_u8(code, 0xB6u) && code_u8(code, wide_modrm);
     }
     return 1;
 }
