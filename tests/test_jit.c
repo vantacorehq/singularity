@@ -166,6 +166,12 @@ static int test_constant_folding(void) {
     CHECK(sg_jit_call(jit, 0, 0, &result) == SG_OK);
     CHECK(result == 67);
     sg_jit_destroy(jit);
+
+    const sg_instruction signed_fold[] = {
+        { SG_PUSH_IMM, UINT64_C(0x8000000000000000) },
+        { SG_PUSH_IMM, 1 }, { SG_SLT, 0 }, { SG_RET, 0 }
+    };
+    CHECK(check_program(signed_fold, 4, 0, 0) == 0);
     return 0;
 }
 
