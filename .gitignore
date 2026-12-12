@@ -1,0 +1,10 @@
+/build/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/Testing/
+*.o
+*.a
+*.so
+*.core
+core
