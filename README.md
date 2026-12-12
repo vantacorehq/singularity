@@ -18,10 +18,13 @@ Structural validation
 Constant-folding pass
    |
    v
-x86-64 instruction selection
+liveness-aware stack-cache register allocation
    |
    v
-NASM emission primitives
+x86-64 register instruction selection and spill-slot assignment
+   |
+   v
+bounded machine-code emission
    |
    v
 RW code mapping -> RX code mapping
@@ -56,7 +59,7 @@ Programs are postfix instruction streams. The two input arguments are exposed as
 | `NEG`, `NOT` | Two's-complement negation and bitwise complement |
 | `RET` | Return the single remaining stack value |
 
-The validator rejects unknown opcodes, stack underflow, excessive instruction or stack depth, missing returns, and trailing instructions after a return.
+The validator rejects unknown opcodes, stack underflow, excessive instruction or stack depth, missing returns, and trailing instructions after a return. The backend keeps up to six live values in caller-saved general-purpose registers, spills older values into a bounded stack frame, and reuses spill slots when values are reloaded. Arithmetic executes directly between allocated registers; generated functions do not use the host stack as an operand stack.
 
 ## Run the terminal showcase
 
@@ -183,6 +186,8 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 - Tests compare native JIT results against an independent C reference evaluator.
 - A deterministic 10,000-program differential corpus exercises both ABI arguments, all supported arithmetic, bitwise, shift, comparison, and unary operations; generated expressions mix `ARG0`, `ARG1`, and 64-bit immediates.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
+- A register-cached backend allocates live stack values across six caller-saved GPRs and spills excess live values into reusable frame slots. The backend emits arithmetic directly between registers rather than using PUSH/POP for every IR operation.
+- A spill-reuse stress test repeatedly exceeds the six-register cache across 100 deep-stack batches, checking the final result against a closed-form reference.
 - An assembly-level System V ABI probe seeds and verifies all six callee-saved general-purpose registers across a native JIT call.
 - A second deterministic corpus compiles 1,024 programs and checks each against 15 boundary-value pairs (15,360 native/reference comparisons), with both ABI arguments present in every generated program.
 - Boundary tests cover the instruction-count and virtual-stack limits.
