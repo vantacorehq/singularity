@@ -371,6 +371,41 @@ static int test_optimizer_right_annihilators_and_zero_subtract(void) {
     return 0;
 }
 
+
+static int test_register_allocator_spill_reuse(void) {
+    enum { BATCHES = 100, VALUES_PER_BATCH = 16 };
+    sg_instruction instructions[1u + BATCHES * 32u + 1u];
+    size_t count = 0;
+    instructions[count++] = (sg_instruction){ SG_ARG1, 0 };
+
+    for (size_t batch = 0; batch < BATCHES; ++batch) {
+        for (size_t value = 0; value < VALUES_PER_BATCH; ++value) {
+            instructions[count++] = (sg_instruction){ SG_ARG0, 0 };
+        }
+        for (size_t value = 1; value < VALUES_PER_BATCH; ++value) {
+            instructions[count++] = (sg_instruction){ SG_ADD, 0 };
+        }
+        instructions[count++] = (sg_instruction){ SG_ADD, 0 };
+    }
+    instructions[count++] = (sg_instruction){ SG_RET, 0 };
+
+    const sg_program program = { instructions, count };
+    sg_jit *jit = NULL;
+    sg_error error;
+    uint64_t result = 0;
+    const uint64_t arg0 = UINT64_C(0x123456789abcdef);
+    const uint64_t arg1 = UINT64_C(0xfedcba9876543210);
+    const uint64_t expected = arg1 + arg0 * (BATCHES * VALUES_PER_BATCH);
+
+    CHECK(count < SG_MAX_INSTRUCTIONS);
+    CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    CHECK(sg_jit_call(jit, arg0, arg1, &result) == SG_OK);
+    CHECK(result == expected);
+    CHECK(sg_jit_code_size(jit) > 0u);
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 static int test_validation_limits(void) {
     sg_instruction *instructions =
         calloc(SG_MAX_INSTRUCTIONS + 1u, sizeof(*instructions));
@@ -743,6 +778,7 @@ int main(void) {
     CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
     CHECK(test_optimizer_identical_subexpressions() == 0);
     CHECK(test_optimizer_nested_expression_rewrites() == 0);
+    CHECK(test_register_allocator_spill_reuse() == 0);
     CHECK(test_argument_order() == 0);
     CHECK(test_extended_integer_ops() == 0);
     CHECK(test_invalid_programs() == 0);
