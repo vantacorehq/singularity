@@ -70,6 +70,8 @@ The script builds the real JIT runtime, runs the correctness suite, executes thr
 
 The showcase prints generated x86-64 bytes, representative inputs and outputs, per-kernel checksums, and a final verification line. It is an executable engineering demonstration, not a prerecorded output.
 
+On Windows, run it inside an Ubuntu WSL2 environment; the current runtime uses Linux `mmap` and the System V AMD64 ABI and is not a native Windows target.
+
 ## Build
 
 Requirements: CMake 3.20+, Ninja or Make, GCC or Clang, and NASM.
