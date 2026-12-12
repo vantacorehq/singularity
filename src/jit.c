@@ -425,11 +425,14 @@ static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
         case SG_OR:  operation = 0x09u; break;
         case SG_EQ:
         case SG_ULT: operation = 0x39u; break;
-        case SG_MUL:
-            return code_u8(code, rex) && code_u8(code, 0x0Fu) &&
+        case SG_MUL: {
+            const uint8_t mul_rex = (uint8_t)(0x48u |
+                (destination >= 8u ? 4u : 0u) | (source >= 8u ? 1u : 0u));
+            return code_u8(code, mul_rex) && code_u8(code, 0x0Fu) &&
                 code_u8(code, 0xAFu) &&
                 code_u8(code, (uint8_t)(0xC0u |
                     ((destination & 7u) << 3u) | (source & 7u)));
+        }
         default: return 0;
     }
     if (!code_u8(code, rex) || !code_u8(code, operation) ||
