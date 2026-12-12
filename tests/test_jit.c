@@ -485,7 +485,7 @@ static int test_machine_code_export(void) {
     CHECK(sg_compile(&program, &jit, &error) == SG_OK);
     CHECK(sg_jit_copy_code(jit, NULL, 0, &required) == SG_OK);
     CHECK(required == sg_jit_code_size(jit));
-    CHECK(required >= 5u && required <= sizeof(bytes));
+    CHECK(required >= 5u && required < sizeof(exact));
     CHECK(sg_jit_copy_code(jit, bytes, required - 1u, &required) ==
           SG_BUFFER_TOO_SMALL);
     CHECK(required == sg_jit_code_size(jit));
