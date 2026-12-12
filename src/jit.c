@@ -487,14 +487,22 @@ static int register_index(unsigned reg) {
 static int spill_oldest(sg_code_buffer *code, sg_value_location *stack,
                         size_t depth,
                         int used[SG_ALLOCATABLE_REGISTERS],
-                        size_t *spill_count) {
+                        size_t *spill_count, size_t *free_slots,
+                        size_t *free_count) {
     for (size_t i = 0; i < depth; ++i) {
         if (stack[i].reg >= 0) {
             const unsigned reg = (unsigned)stack[i].reg;
             const int index = register_index(reg);
-            if (index < 0 || *spill_count >= SG_MAX_STACK_DEPTH ||
-                !emit_spill_access(code, reg, *spill_count, 0)) return 0;
-            stack[i].spill_slot = (*spill_count)++;
+            size_t slot;
+            if (index < 0) return 0;
+            if (*free_count != 0) {
+                slot = free_slots[--(*free_count)];
+            } else {
+                if (*spill_count >= SG_MAX_STACK_DEPTH) return 0;
+                slot = (*spill_count)++;
+            }
+            if (!emit_spill_access(code, reg, slot, 0)) return 0;
+            stack[i].spill_slot = slot;
             stack[i].reg = -1;
             used[index] = 0;
             return 1;
@@ -505,13 +513,16 @@ static int spill_oldest(sg_code_buffer *code, sg_value_location *stack,
 
 static int ensure_value_register(sg_code_buffer *code,
                                  sg_value_location *value,
-                                 int used[SG_ALLOCATABLE_REGISTERS]) {
+                                 int used[SG_ALLOCATABLE_REGISTERS],
+                                 size_t *free_slots, size_t *free_count) {
     if (value->reg >= 0) return 1;
     const int index = find_free_register(used);
     if (index < 0 ||
-        !emit_spill_access(code, sg_registers[index], value->spill_slot, 1)) {
+        !emit_spill_access(code, sg_registers[index], value->spill_slot, 1) ||
+        *free_count >= SG_MAX_STACK_DEPTH) {
         return 0;
     }
+    free_slots[(*free_count)++] = value->spill_slot;
     value->reg = (int)sg_registers[index];
     used[index] = 1;
     return 1;
@@ -530,6 +541,8 @@ static int emit_register_program(const sg_instruction *instructions,
     int used[SG_ALLOCATABLE_REGISTERS] = { 0 };
     size_t depth = 0;
     size_t spill_count = 0;
+    size_t free_spill_slots[SG_MAX_STACK_DEPTH];
+    size_t free_spill_count = 0;
 
     /* ENDBR64 followed by a fixed, 16-byte-aligned spill frame. */
     if (!code_u8(&code, 0xF3u) || !code_u8(&code, 0x0Fu) ||
