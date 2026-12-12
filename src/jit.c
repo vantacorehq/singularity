@@ -21,6 +21,7 @@ struct sg_jit {
     sg_native_fn function;
 };
 
+extern uint8_t *sg_emit_endbr64(uint8_t *dst);
 extern uint8_t *sg_emit_mov_rax_imm64(uint8_t *dst, uint64_t value);
 extern uint8_t *sg_emit_push_rax(uint8_t *dst);
 extern uint8_t *sg_emit_pop_rax(uint8_t *dst);
@@ -281,7 +282,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
         return SG_OUT_OF_MEMORY;
     }
 
-    cursor = (uint8_t *)mapping;
+    cursor = sg_emit_endbr64((uint8_t *)mapping);
     for (size_t i = 0; i < optimized_count; ++i) {
         cursor = emit_instruction(cursor, &optimized[i]);
     }
