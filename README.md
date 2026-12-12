@@ -69,6 +69,16 @@ ctest --test-dir build --output-on-failure
 ./build/singularity_example
 ```
 
+Build the optional throughput benchmark with:
+
+```sh
+cmake -S . -B build-bench -G Ninja -DCMAKE_BUILD_TYPE=Release -DSG_BUILD_BENCHMARKS=ON
+cmake --build build-bench --parallel
+./build-bench/singularity_benchmark
+```
+
+The benchmark checks matching checksums before reporting JIT and reference-interpreter timing. Results are measurements, not enforced performance claims.
+
 The example compiles and executes:
 
 ```text
@@ -106,7 +116,7 @@ The public API is declared in [include/singularity.h](include/singularity.h).
 - The optimizer performs constant folding and removes safe right-hand algebraic identities.
 - Arithmetic uses unsigned values with defined modulo-2^64 behavior.
 - Tests compare native JIT results against an independent C reference evaluator.
-- A deterministic 2,000-program differential corpus exercises mixed operations and operand values.
+- A deterministic 2,000-program differential corpus exercises all supported arithmetic, bitwise, shift, comparison, and unary operations.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
 - Boundary tests cover the instruction-count and virtual-stack limits.
 - Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, malformed IR, and stack discipline.
