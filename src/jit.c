@@ -106,6 +106,14 @@ static size_t optimize(const sg_instruction *input, size_t count,
     for (size_t i = 0; i < count; ++i) {
         const sg_instruction current = input[i];
 
+        if ((current.opcode == SG_NEG || current.opcode == SG_NOT) &&
+            used >= 1 && output[used - 1].opcode == SG_PUSH_IMM) {
+            uint64_t value = output[used - 1].immediate;
+            output[used - 1].immediate = current.opcode == SG_NEG
+                ? UINT64_C(0) - value : ~value;
+            continue;
+        }
+
         if (is_binary_opcode(current.opcode) && used >= 2 &&
             output[used - 2].opcode == SG_PUSH_IMM &&
             output[used - 1].opcode == SG_PUSH_IMM) {
@@ -123,6 +131,37 @@ static size_t optimize(const sg_instruction *input, size_t count,
             is_right_identity(current.opcode, output[used - 1].immediate)) {
             --used;
             continue;
+        }
+
+        if (is_binary_opcode(current.opcode) && used >= 2 &&
+            output[used - 2].opcode == SG_PUSH_IMM) {
+            const uint64_t left = output[used - 2].immediate;
+            const int left_identity =
+                ((current.opcode == SG_ADD || current.opcode == SG_XOR ||
+                  current.opcode == SG_OR) && left == 0) ||
+                (current.opcode == SG_MUL && left == 1) ||
+                (current.opcode == SG_AND && left == UINT64_MAX);
+
+            if (left_identity) {
+                output[used - 2] = output[used - 1];
+                --used;
+                continue;
+            }
+
+            if ((current.opcode == SG_MUL || current.opcode == SG_AND ||
+                 current.opcode == SG_SHL || current.opcode == SG_SHR) &&
+                left == 0) {
+                output[used - 2] = (sg_instruction){ SG_PUSH_IMM, 0 };
+                --used;
+                continue;
+            }
+
+            if (current.opcode == SG_OR && left == UINT64_MAX) {
+                output[used - 2] =
+                    (sg_instruction){ SG_PUSH_IMM, UINT64_MAX };
+                --used;
+                continue;
+            }
         }
 
         output[used++] = current;
