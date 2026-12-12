@@ -440,18 +440,18 @@ static int test_concurrent_execution(void) {
 }
 
 int main(void) {
-    CHECK(test_basic_arithmetic() == 0);
-    CHECK(test_unsigned_wraparound() == 0);
-    CHECK(test_constant_folding() == 0);
-    CHECK(test_optimizer_identities() == 0);
-    CHECK(test_optimizer_unary_and_left_identities() == 0);
-    CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
-    CHECK(test_argument_order() == 0);
-    CHECK(test_extended_integer_ops() == 0);
-    CHECK(test_invalid_programs() == 0);
-    CHECK(test_validation_limits() == 0);
-    CHECK(test_concurrent_execution() == 0);
-    CHECK(test_differential_corpus() == 0);
+    fprintf(stderr, "basic\\n"); CHECK(test_basic_arithmetic() == 0);
+    fprintf(stderr, "wrap\\n"); CHECK(test_unsigned_wraparound() == 0);
+    fprintf(stderr, "fold\\n"); CHECK(test_constant_folding() == 0);
+    fprintf(stderr, "identity\\n"); CHECK(test_optimizer_identities() == 0);
+    fprintf(stderr, "unary-left\\n"); CHECK(test_optimizer_unary_and_left_identities() == 0);
+    fprintf(stderr, "right-annihilator-zero-sub\\n"); CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
+    fprintf(stderr, "arg-order\\n"); CHECK(test_argument_order() == 0);
+    fprintf(stderr, "extended\\n"); CHECK(test_extended_integer_ops() == 0);
+    fprintf(stderr, "invalid\\n"); CHECK(test_invalid_programs() == 0);
+    fprintf(stderr, "limits\\n"); CHECK(test_validation_limits() == 0);
+    fprintf(stderr, "concurrent\\n"); CHECK(test_concurrent_execution() == 0);
+    fprintf(stderr, "differential\\n"); CHECK(test_differential_corpus() == 0);
     puts("SINGULARITY: all JIT tests passed (2,000 differential programs, concurrent execution)");
     return 0;
 }
