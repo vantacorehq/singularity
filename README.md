@@ -174,7 +174,7 @@ The exported bytes are an inspection artifact; callers must not modify or execut
 
 ## Memory permissions
 
-The runtime allocates code pages as read/write, emits the machine code, flushes the instruction cache, and changes the mapping to read/execute before exposing the function. It does not request a writable-and-executable mapping.
+The runtime reserves a `PROT_NONE` region with an inaccessible guard page on each side of the code area. Only the page-aligned interior is made read/write for emission; after the instruction cache is flushed, that interior transitions to read/execute. The guard pages remain inaccessible throughout the JIT handle's lifetime. The runtime never requests a writable-and-executable mapping, and teardown releases the complete guarded reservation.
 
 SINGULARITY is an in-process compiler/runtime component, not a sandbox. Do not treat compilation as isolation for hostile callers or as a security boundary.
 
