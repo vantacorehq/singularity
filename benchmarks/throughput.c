@@ -7,6 +7,8 @@
 #include <time.h>
 
 #define ITERATIONS UINT64_C(2000000)
+#define WARMUP_ITERATIONS UINT64_C(100000)
+#define SAMPLE_COUNT 5u
 
 static uint64_t interpret(const sg_program *program, uint64_t arg0,
                           uint64_t arg1) {
@@ -68,6 +70,58 @@ static double elapsed_seconds(struct timespec start, struct timespec end) {
            (double)(end.tv_nsec - start.tv_nsec) / 1e9;
 }
 
+static int measure_jit(const sg_jit *jit, uint64_t iterations,
+                       double *seconds, uint64_t *checksum) {
+    struct timespec start;
+    struct timespec end;
+    volatile uint64_t sum = 0;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return 1;
+    for (uint64_t i = 0; i < iterations; ++i) {
+        uint64_t result = 0;
+        if (sg_jit_call(jit, i * UINT64_C(0x123456789),
+                        i ^ UINT64_C(0xfedcba987), &result) != SG_OK) {
+            return 1;
+        }
+        sum += result;
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) return 1;
+
+    *seconds = elapsed_seconds(start, end);
+    *checksum = (uint64_t)sum;
+    return 0;
+}
+
+static int measure_interpreter(const sg_program *program, uint64_t iterations,
+                               double *seconds, uint64_t *checksum) {
+    struct timespec start;
+    struct timespec end;
+    volatile uint64_t sum = 0;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return 1;
+    for (uint64_t i = 0; i < iterations; ++i) {
+        sum += interpret(program, i * UINT64_C(0x123456789),
+                         i ^ UINT64_C(0xfedcba987));
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) return 1;
+
+    *seconds = elapsed_seconds(start, end);
+    *checksum = (uint64_t)sum;
+    return 0;
+}
+
+static void sort_samples(double *samples, size_t count) {
+    for (size_t i = 1; i < count; ++i) {
+        const double value = samples[i];
+        size_t position = i;
+        while (position > 0 && samples[position - 1u] > value) {
+            samples[position] = samples[position - 1u];
+            --position;
+        }
+        samples[position] = value;
+    }
+}
+
 int main(void) {
     const sg_instruction instructions[] = {
         { SG_ARG0, 0 },
@@ -90,65 +144,76 @@ int main(void) {
     };
     sg_jit *jit = NULL;
     sg_error error;
-    struct timespec start;
-    struct timespec end;
-    volatile uint64_t jit_checksum = 0;
-    volatile uint64_t interpreter_checksum = 0;
+    double jit_samples[SAMPLE_COUNT];
+    double interpreter_samples[SAMPLE_COUNT];
+    uint64_t jit_checksum = 0;
+    uint64_t interpreter_checksum = 0;
 
     if (sg_compile(&program, &jit, &error) != SG_OK) {
-        fprintf(stderr, "JIT compile failed: %s\n", error.message);
+        fprintf(stderr, "JIT compile failed: %s\\n", error.message);
         return 1;
     }
 
-    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+    /* Warm both paths before collecting timed samples. */
+    double ignored_seconds;
+    if (measure_jit(jit, WARMUP_ITERATIONS, &ignored_seconds, &jit_checksum) != 0 ||
+        measure_interpreter(&program, WARMUP_ITERATIONS, &ignored_seconds,
+                            &interpreter_checksum) != 0 ||
+        jit_checksum != interpreter_checksum) {
+        fprintf(stderr, "warm-up failed or produced different checksums\\n");
         sg_jit_destroy(jit);
         return 1;
     }
-    for (uint64_t i = 0; i < ITERATIONS; ++i) {
-        uint64_t result = 0;
-        if (sg_jit_call(jit, i * UINT64_C(0x123456789),
-                        i ^ UINT64_C(0xfedcba987), &result) != SG_OK) {
+
+    for (size_t sample = 0; sample < SAMPLE_COUNT; ++sample) {
+        if ((sample & 1u) == 0) {
+            if (measure_jit(jit, ITERATIONS, &jit_samples[sample],
+                            &jit_checksum) != 0 ||
+                measure_interpreter(&program, ITERATIONS,
+                                    &interpreter_samples[sample],
+                                    &interpreter_checksum) != 0) {
+                sg_jit_destroy(jit);
+                return 1;
+            }
+        } else {
+            if (measure_interpreter(&program, ITERATIONS,
+                                    &interpreter_samples[sample],
+                                    &interpreter_checksum) != 0 ||
+                measure_jit(jit, ITERATIONS, &jit_samples[sample],
+                            &jit_checksum) != 0) {
+                sg_jit_destroy(jit);
+                return 1;
+            }
+        }
+
+        if (jit_checksum != interpreter_checksum) {
+            fprintf(stderr, "checksum mismatch in sample %zu: JIT=%" PRIu64
+                            " interpreter=%" PRIu64 "\\n",
+                    sample, jit_checksum, interpreter_checksum);
             sg_jit_destroy(jit);
             return 1;
         }
-        jit_checksum += result;
-    }
-    if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) {
-        sg_jit_destroy(jit);
-        return 1;
-    }
-    const double jit_seconds = elapsed_seconds(start, end);
-
-    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
-        sg_jit_destroy(jit);
-        return 1;
-    }
-    for (uint64_t i = 0; i < ITERATIONS; ++i) {
-        interpreter_checksum += interpret(
-            &program, i * UINT64_C(0x123456789),
-            i ^ UINT64_C(0xfedcba987));
-    }
-    if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) {
-        sg_jit_destroy(jit);
-        return 1;
-    }
-    const double interpreter_seconds = elapsed_seconds(start, end);
-
-    if (jit_checksum != interpreter_checksum) {
-        fprintf(stderr, "checksum mismatch: JIT=%" PRIu64
-                        " interpreter=%" PRIu64 "\n",
-                jit_checksum, interpreter_checksum);
-        sg_jit_destroy(jit);
-        return 1;
     }
 
-    printf("iterations: %" PRIu64 "\n", ITERATIONS);
-    printf("generated code: %zu bytes\n", sg_jit_code_size(jit));
-    printf("JIT:         %.2f ns/call\n",
-           jit_seconds * 1e9 / (double)ITERATIONS);
-    printf("interpreter: %.2f ns/call\n",
-           interpreter_seconds * 1e9 / (double)ITERATIONS);
-    printf("checksum:    %" PRIu64 "\n", (uint64_t)jit_checksum);
+    sort_samples(jit_samples, SAMPLE_COUNT);
+    sort_samples(interpreter_samples, SAMPLE_COUNT);
+
+    printf("iterations per sample: %" PRIu64 "\\n", ITERATIONS);
+    printf("samples: %u (warm-up: %" PRIu64 " iterations)\\n",
+           SAMPLE_COUNT, WARMUP_ITERATIONS);
+    printf("generated code: %zu bytes\\n", sg_jit_code_size(jit));
+    printf("JIT median:         %.2f ns/call (range %.2f–%.2f)\\n",
+           jit_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
+           jit_samples[0] * 1e9 / (double)ITERATIONS,
+           jit_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
+    printf("interpreter median: %.2f ns/call (range %.2f–%.2f)\\n",
+           interpreter_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
+           interpreter_samples[0] * 1e9 / (double)ITERATIONS,
+           interpreter_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
+    printf("median speedup:     %.2fx\\n",
+           interpreter_samples[SAMPLE_COUNT / 2u] /
+           jit_samples[SAMPLE_COUNT / 2u]);
+    printf("verified checksum:  %" PRIu64 "\\n", jit_checksum);
     sg_jit_destroy(jit);
     return 0;
 }
