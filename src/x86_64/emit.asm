@@ -20,6 +20,15 @@ global sg_emit_imul_rax_r10
 global sg_emit_xor_rax_r10
 global sg_emit_and_rax_r10
 global sg_emit_or_rax_r10
+global sg_emit_mov_rcx_r10
+global sg_emit_shl_rax_cl
+global sg_emit_shr_rax_cl
+global sg_emit_cmp_rax_r10
+global sg_emit_sete_al
+global sg_emit_setb_al
+global sg_emit_movzx_rax_al
+global sg_emit_neg_rax
+global sg_emit_not_rax
 global sg_emit_ret
 
 sg_emit_endbr64:
@@ -103,6 +112,70 @@ sg_emit_and_rax_r10:
 sg_emit_or_rax_r10:
     mov byte [rdi], 0x4C
     mov byte [rdi + 1], 0x09
+    mov byte [rdi + 2], 0xD0
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_mov_rcx_r10:
+    mov byte [rdi], 0x4C
+    mov byte [rdi + 1], 0x89
+    mov byte [rdi + 2], 0xD1
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_shl_rax_cl:
+    mov byte [rdi], 0x48
+    mov byte [rdi + 1], 0xD3
+    mov byte [rdi + 2], 0xE0
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_shr_rax_cl:
+    mov byte [rdi], 0x48
+    mov byte [rdi + 1], 0xD3
+    mov byte [rdi + 2], 0xE8
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_cmp_rax_r10:
+    mov byte [rdi], 0x4C
+    mov byte [rdi + 1], 0x39
+    mov byte [rdi + 2], 0xD0
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_sete_al:
+    mov byte [rdi], 0x0F
+    mov byte [rdi + 1], 0x94
+    mov byte [rdi + 2], 0xC0
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_setb_al:
+    mov byte [rdi], 0x0F
+    mov byte [rdi + 1], 0x92
+    mov byte [rdi + 2], 0xC0
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_movzx_rax_al:
+    mov byte [rdi], 0x48
+    mov byte [rdi + 1], 0x0F
+    mov byte [rdi + 2], 0xB6
+    mov byte [rdi + 3], 0xC0
+    lea rax, [rdi + 4]
+    ret
+
+sg_emit_neg_rax:
+    mov byte [rdi], 0x48
+    mov byte [rdi + 1], 0xF7
+    mov byte [rdi + 2], 0xD8
+    lea rax, [rdi + 3]
+    ret
+
+sg_emit_not_rax:
+    mov byte [rdi], 0x48
+    mov byte [rdi + 1], 0xF7
     mov byte [rdi + 2], 0xD0
     lea rax, [rdi + 3]
     ret
