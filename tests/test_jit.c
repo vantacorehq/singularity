@@ -235,10 +235,18 @@ static int test_differential_corpus(void) {
         }
         instructions[count++] = (sg_instruction){ SG_RET, 0 };
 
-        fprintf(stderr, "trial=%zu count=%zu depth=%zu\\n", trial, count, depth);
+        const uint64_t arg0 = random_next(&seed);
+        const uint64_t arg1 = random_next(&seed);
+        fprintf(stderr, "trial=%zu count=%zu depth=%zu arg0=%" PRIu64 " arg1=%" PRIu64 "\\n",
+                trial, count, depth, arg0, arg1);
+        if (trial == 28) {
+            for (size_t j = 0; j < count; ++j) {
+                fprintf(stderr, "%zu: op=%u imm=%" PRIu64 "\\n",
+                        j, instructions[j].opcode, instructions[j].immediate);
+            }
+        }
         fflush(stderr);
-        if (check_program(instructions, count, random_next(&seed),
-                          random_next(&seed)) != 0) {
+        if (check_program(instructions, count, arg0, arg1) != 0) {
             fprintf(stderr, "differential trial %zu failed\n", trial);
             return 1;
         }
