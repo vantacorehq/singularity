@@ -7,6 +7,7 @@ SECTION .text
 ; the first byte after the emitted sequence in RAX.
 ; The C backend reserves a checked upper bound before calling these routines.
 
+global sg_emit_endbr64
 global sg_emit_mov_rax_imm64
 global sg_emit_push_rax
 global sg_emit_pop_rax
@@ -20,6 +21,11 @@ global sg_emit_xor_rax_r10
 global sg_emit_and_rax_r10
 global sg_emit_or_rax_r10
 global sg_emit_ret
+
+sg_emit_endbr64:
+    mov dword [rdi], 0xFA1E0FF3
+    lea rax, [rdi + 4]
+    ret
 
 sg_emit_mov_rax_imm64:
     mov byte [rdi], 0x48
