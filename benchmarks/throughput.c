@@ -150,7 +150,7 @@ int main(void) {
     uint64_t interpreter_checksum = 0;
 
     if (sg_compile(&program, &jit, &error) != SG_OK) {
-        fprintf(stderr, "JIT compile failed: %s\\n", error.message);
+        fprintf(stderr, "JIT compile failed: %s\n", error.message);
         return 1;
     }
 
@@ -160,7 +160,7 @@ int main(void) {
         measure_interpreter(&program, WARMUP_ITERATIONS, &ignored_seconds,
                             &interpreter_checksum) != 0 ||
         jit_checksum != interpreter_checksum) {
-        fprintf(stderr, "warm-up failed or produced different checksums\\n");
+        fprintf(stderr, "warm-up failed or produced different checksums\n");
         sg_jit_destroy(jit);
         return 1;
     }
@@ -188,7 +188,7 @@ int main(void) {
 
         if (jit_checksum != interpreter_checksum) {
             fprintf(stderr, "checksum mismatch in sample %zu: JIT=%" PRIu64
-                            " interpreter=%" PRIu64 "\\n",
+                            " interpreter=%" PRIu64 "\n",
                     sample, jit_checksum, interpreter_checksum);
             sg_jit_destroy(jit);
             return 1;
@@ -198,22 +198,22 @@ int main(void) {
     sort_samples(jit_samples, SAMPLE_COUNT);
     sort_samples(interpreter_samples, SAMPLE_COUNT);
 
-    printf("iterations per sample: %" PRIu64 "\\n", ITERATIONS);
-    printf("samples: %u (warm-up: %" PRIu64 " iterations)\\n",
+    printf("iterations per sample: %" PRIu64 "\n", ITERATIONS);
+    printf("samples: %u (warm-up: %" PRIu64 " iterations)\n",
            SAMPLE_COUNT, WARMUP_ITERATIONS);
-    printf("generated code: %zu bytes\\n", sg_jit_code_size(jit));
-    printf("JIT median:         %.2f ns/call (range %.2f–%.2f)\\n",
+    printf("generated code: %zu bytes\n", sg_jit_code_size(jit));
+    printf("JIT median:         %.2f ns/call (range %.2f–%.2f)\n",
            jit_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
            jit_samples[0] * 1e9 / (double)ITERATIONS,
            jit_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
-    printf("interpreter median: %.2f ns/call (range %.2f–%.2f)\\n",
+    printf("interpreter median: %.2f ns/call (range %.2f–%.2f)\n",
            interpreter_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
            interpreter_samples[0] * 1e9 / (double)ITERATIONS,
            interpreter_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
-    printf("median speedup:     %.2fx\\n",
+    printf("median speedup:     %.2fx\n",
            interpreter_samples[SAMPLE_COUNT / 2u] /
            jit_samples[SAMPLE_COUNT / 2u]);
-    printf("verified checksum:  %" PRIu64 "\\n", jit_checksum);
+    printf("verified checksum:  %" PRIu64 "\n", jit_checksum);
     sg_jit_destroy(jit);
     return 0;
 }
