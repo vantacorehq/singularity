@@ -74,7 +74,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     endforeach()
     if(BUILD_TESTING)
         target_compile_options(singularity_tests PRIVATE
-            -Wall -Wextra -Wpedantic -Werror
+            "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-Wpedantic;-Werror>"
         )
     endif()
 endif()
