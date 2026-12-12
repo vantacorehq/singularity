@@ -48,7 +48,8 @@ typedef enum sg_status {
     SG_INVALID_PROGRAM,
     SG_PROGRAM_TOO_LARGE,
     SG_OUT_OF_MEMORY,
-    SG_SYSTEM_ERROR
+    SG_SYSTEM_ERROR,
+    SG_BUFFER_TOO_SMALL
 } sg_status;
 
 typedef struct sg_error {
@@ -76,6 +77,14 @@ void sg_jit_destroy(sg_jit *jit);
 
 /* Return the number of machine-code bytes generated. */
 size_t sg_jit_code_size(const sg_jit *jit);
+
+/*
+ * Copy the generated machine code into caller-owned storage.
+ * A NULL buffer with zero capacity queries the required size. On
+ * SG_BUFFER_TOO_SMALL, required_size is still populated.
+ */
+sg_status sg_jit_copy_code(const sg_jit *jit, uint8_t *buffer,
+                            size_t capacity, size_t *required_size);
 
 /* Return a stable human-readable status name. */
 const char *sg_status_name(sg_status status);
