@@ -4,16 +4,7 @@
 #include <stdlib.h>
 
 int main(int argc, char **argv) {
-    const sg_instruction instructions[] = {
-        { SG_ARG0, 0 },
-        { SG_PUSH_IMM, 7 },
-        { SG_MUL, 0 },
-        { SG_ARG1, 0 },
-        { SG_PUSH_IMM, UINT64_C(0x5a5a5a5a5a5a5a5a) },
-        { SG_XOR, 0 },
-        { SG_ADD, 0 },
-        { SG_RET, 0 }
-    };
+    const sg_instruction instructions[] = {\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 1 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 2 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 3 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 4 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 5 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 6 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 7 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 8 },\n        { SG_ADD, 0 },\n        { SG_ARG0, 0 },\n        { SG_PUSH_IMM, 9 },\n        { SG_ADD, 0 },\n        { SG_ARG1, 0 },\n        { SG_PUSH_IMM, 10 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_ADD, 0 },\n        { SG_RET, 0 }\n    };
     const sg_program program = {
         instructions, sizeof(instructions) / sizeof(instructions[0])
     };
@@ -33,6 +24,19 @@ int main(int argc, char **argv) {
     if (compile_status != SG_OK) {
         fprintf(stderr, "JIT compilation failed: %s (%s)\n",
                 error.message, sg_status_name(compile_status));
+        goto cleanup;
+    }
+
+    if (sg_jit_spill_slots(jit) == 0u) {
+        fprintf(stderr, "spill-heavy encoder fixture did not produce spill slots\n");
+        goto cleanup;
+    }
+
+    uint64_t execution_result = 0;
+    if (sg_jit_call(jit, 3, 7, &execution_result) != SG_OK ||
+        execution_result != 105u) {
+        fprintf(stderr, "spill-heavy native execution mismatch: got %llu\n",
+                (unsigned long long)execution_result);
         goto cleanup;
     }
 
