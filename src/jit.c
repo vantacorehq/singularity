@@ -65,7 +65,8 @@ static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
         case SG_SHR: return left >> (right & 63u);
         case SG_EQ:  return left == right ? 1u : 0u;
         case SG_ULT: return left < right ? 1u : 0u;
-        case SG_SLT: return (int64_t)left < (int64_t)right ? 1u : 0u;
+        case SG_SLT: return (left ^ UINT64_C(0x8000000000000000)) <
+            (right ^ UINT64_C(0x8000000000000000)) ? 1u : 0u;
         default:     return 0;
     }
 }
