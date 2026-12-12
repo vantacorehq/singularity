@@ -40,6 +40,8 @@ grep -q 'ret' "$BUILD_DIR/disassembly.txt"
 grep -Eq '\\bimul[q]?\\b' "$BUILD_DIR/disassembly.txt"
 grep -Eq '\\bxor[q]?\\b' "$BUILD_DIR/disassembly.txt"
 grep -Eq '\\badd[q]?\\b' "$BUILD_DIR/disassembly.txt"
+grep -q '%r8' "$BUILD_DIR/disassembly.txt"
+grep -q '(%rsp)' "$BUILD_DIR/disassembly.txt"
 sed -n '1,32p' "$BUILD_DIR/disassembly.txt"
 
 printf '\n== Checksum-verified benchmark ==\n'
