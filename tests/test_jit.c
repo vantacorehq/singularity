@@ -531,6 +531,32 @@ static int test_optimizer_identical_subexpressions(void) {
     CHECK(compiled_code_size(or_once, 4, &or_single_size) == 0);
     CHECK(and_duplicate_size == and_single_size);
     CHECK(or_duplicate_size == or_single_size);
+
+    /*
+     * Structural equality must distinguish both input operands and immediates.
+     * These pairs look similar but are not equivalent expressions.
+     */
+    const sg_instruction different_arguments[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_XOR, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction different_immediates[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 8 }, { SG_ADD, 0 },
+        { SG_XOR, 0 }, { SG_RET, 0 }
+    };
+    size_t different_arguments_size = 0;
+    size_t different_immediates_size = 0;
+
+    CHECK(check_program(different_arguments, 8, 19, 41) == 0);
+    CHECK(check_program(different_immediates, 8, UINT64_MAX, 0) == 0);
+    CHECK(compiled_code_size(different_arguments, 8,
+                             &different_arguments_size) == 0);
+    CHECK(compiled_code_size(different_immediates, 8,
+                             &different_immediates_size) == 0);
+    CHECK(different_arguments_size > 17u);
+    CHECK(different_immediates_size > 17u);
     return 0;
 }
 
