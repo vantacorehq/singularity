@@ -19,6 +19,7 @@ struct sg_jit {
     void *mapping;
     size_t mapping_size;
     size_t code_size;
+    size_t spill_slots;
     sg_native_fn function;
 };
 
@@ -540,7 +541,7 @@ static int ensure_value_register(sg_code_buffer *code,
  */
 static int emit_register_program(const sg_instruction *instructions,
                                  size_t count, uint8_t *destination,
-                                 size_t capacity, size_t *emitted) {
+                                 size_t capacity, size_t *emitted, size_t *spill_slots_out) {
     sg_code_buffer code = { destination, capacity, 0 };
     sg_value_location stack[SG_MAX_STACK_DEPTH];
     int used[SG_ALLOCATABLE_REGISTERS] = { 0 };
@@ -599,7 +600,27 @@ static int emit_register_program(const sg_instruction *instructions,
                 !code_u8(&code, 0xC4u) ||
                 !code_u32(&code, (uint32_t)SG_SPILL_FRAME_BYTES) ||
                 !code_u8(&code, 0xC3u)) return 0;
-            *emitted = code.used;
+            {
+                const size_t frame_bytes =
+                    (spill_count * sizeof(uint64_t) + 15u) & ~(size_t)15u;
+                if (frame_bytes == 0u) {
+                    memmove(code.bytes + 4u, code.bytes + 11u,
+                            code.used - 11u);
+                    code.used -= 7u;
+                    memmove(code.bytes + code.used - 8u,
+                            code.bytes + code.used - 1u, 1u);
+                    code.used -= 7u;
+                } else {
+                    const uint32_t frame = (uint32_t)frame_bytes;
+                    for (unsigned byte = 0; byte < 4; ++byte) {
+                        code.bytes[7u + byte] = (uint8_t)(frame >> (byte * 8u));
+                        code.bytes[code.used - 5u + byte] =
+                            (uint8_t)(frame >> (byte * 8u));
+                    }
+                }
+                *emitted = code.used;
+                *spill_slots_out = spill_count;
+            }
             return 1;
         }
 
@@ -641,6 +662,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     size_t optimized_count;
     size_t capacity;
     size_t emitted_size = 0;
+    size_t spill_slots = 0;
     size_t code_mapping_size;
     size_t page_bytes;
     size_t guard_bytes;
@@ -733,7 +755,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     }
 
     if (!emit_register_program(optimized, optimized_count,
-                               (uint8_t *)mapping, capacity, &emitted_size)) {
+                               (uint8_t *)mapping, capacity, &emitted_size, &spill_slots)) {
         free(optimized);
         (void)munmap(mapping_base, mapping_size);
         set_error(error, SG_SYSTEM_ERROR, 0,
@@ -763,6 +785,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     jit->mapping = mapping;
     jit->mapping_size = mapping_size;
     jit->code_size = (size_t)(cursor - (uint8_t *)mapping);
+    jit->spill_slots = spill_slots;
     memcpy(&jit->function, &mapping, sizeof(jit->function));
     *out = jit;
     return SG_OK;
@@ -810,4 +833,8 @@ sg_status sg_jit_copy_code(const sg_jit *jit, uint8_t *buffer,
 
     memcpy(buffer, jit->mapping, jit->code_size);
     return SG_OK;
+}
+
+size_t sg_jit_spill_slots(const sg_jit *jit) {
+    return jit == NULL ? 0u : jit->spill_slots;
 }
