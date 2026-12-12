@@ -90,8 +90,23 @@ static int check_program(const sg_instruction *instructions, size_t count,
 
     const uint64_t expected = reference(&program, a, b);
     if (actual != expected) {
-        fprintf(stderr, "mismatch: got %" PRIu64 ", expected %" PRIu64 "\n",
-                actual, expected);
+        fprintf(stderr, "mismatch: got %" PRIu64 ", expected %" PRIu64
+                        " for arg0=%" PRIu64 " arg1=%" PRIu64 "\n",
+                actual, expected, a, b);
+        for (size_t i = 0; i < count; ++i) {
+            fprintf(stderr, "IR[%zu] = {%u, %" PRIu64 "}\n",
+                    i, (unsigned)instructions[i].opcode,
+                    instructions[i].immediate);
+        }
+        uint8_t machine_code[16384];
+        size_t machine_size = 0;
+        if (sg_jit_copy_code(jit, machine_code, sizeof(machine_code),
+                             &machine_size) == SG_OK) {
+            fprintf(stderr, "machine code (%zu bytes):", machine_size);
+            for (size_t i = 0; i < machine_size; ++i)
+                fprintf(stderr, " %02x", machine_code[i]);
+            fputc('\n', stderr);
+        }
         sg_jit_destroy(jit);
         return 1;
     }
