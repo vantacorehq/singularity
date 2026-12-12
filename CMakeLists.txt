@@ -14,7 +14,10 @@ if(SG_ENABLE_SANITIZERS)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         message(FATAL_ERROR "SG_ENABLE_SANITIZERS requires GCC or Clang.")
     endif()
-    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_compile_options(
+        "$<$<COMPILE_LANGUAGE:C>:-fsanitize=address,undefined>"
+        "$<$<COMPILE_LANGUAGE:C>:-fno-omit-frame-pointer>"
+    )
     add_link_options(-fsanitize=address,undefined)
 endif()
 
