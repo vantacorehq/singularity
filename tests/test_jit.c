@@ -45,6 +45,22 @@ static uint64_t reference(const sg_program *program, uint64_t arg0,
             case SG_OR:
                 right = stack[--depth]; left = stack[--depth];
                 stack[depth++] = left | right; break;
+            case SG_SHL:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left << (right & 63u); break;
+            case SG_SHR:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left >> (right & 63u); break;
+            case SG_EQ:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left == right ? 1u : 0u; break;
+            case SG_ULT:
+                right = stack[--depth]; left = stack[--depth];
+                stack[depth++] = left < right ? 1u : 0u; break;
+            case SG_NEG:
+                stack[depth - 1u] = 0u - stack[depth - 1u]; break;
+            case SG_NOT:
+                stack[depth - 1u] = ~stack[depth - 1u]; break;
             case SG_RET: return stack[0];
             default: abort();
         }
@@ -189,13 +205,20 @@ static int test_differential_corpus(void) {
                     (sg_instruction){ SG_PUSH_IMM, random_next(&seed) };
                 ++depth;
             } else {
-                static const uint8_t binary_ops[] = {
-                    SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND, SG_OR
-                };
-                instructions[count++] = (sg_instruction){
-                    binary_ops[(choice >> 8) % 6u], 0
-                };
-                --depth;
+                if (depth >= 1 && (choice & 7u) == 1u) {
+                    instructions[count++] = (sg_instruction){
+                        (choice & 0x100u) != 0u ? SG_NEG : SG_NOT, 0
+                    };
+                } else {
+                    static const uint8_t binary_ops[] = {
+                        SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND,
+                        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT
+                    };
+                    instructions[count++] = (sg_instruction){
+                        binary_ops[(choice >> 8) % 10u], 0
+                    };
+                    --depth;
+                }
             }
         }
 
@@ -212,6 +235,30 @@ static int test_differential_corpus(void) {
         }
     }
 
+    return 0;
+}
+
+static int test_extended_integer_ops(void) {
+    const sg_instruction shifts_and_unary[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 67 }, { SG_SHL, 0 },
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 1 }, { SG_SHR, 0 },
+        { SG_XOR, 0 }, { SG_NEG, 0 }, { SG_NOT, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction equality[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_EQ, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction unsigned_less_than[] = {
+        { SG_ARG0, 0 }, { SG_ARG1, 0 }, { SG_ULT, 0 }, { SG_RET, 0 }
+    };
+
+    CHECK(check_program(shifts_and_unary,
+                        sizeof(shifts_and_unary) / sizeof(shifts_and_unary[0]),
+                        UINT64_C(0xfedcba9876543210),
+                        UINT64_C(0x8000000000000001)) == 0);
+    CHECK(check_program(equality, 4, 42, 42) == 0);
+    CHECK(check_program(equality, 4, 42, 43) == 0);
+    CHECK(check_program(unsigned_less_than, 4, 0, UINT64_MAX) == 0);
+    CHECK(check_program(unsigned_less_than, 4, UINT64_MAX, 0) == 0);
     return 0;
 }
 
@@ -323,6 +370,7 @@ int main(void) {
     CHECK(test_constant_folding() == 0);
     CHECK(test_optimizer_identities() == 0);
     CHECK(test_argument_order() == 0);
+    CHECK(test_extended_integer_ops() == 0);
     CHECK(test_invalid_programs() == 0);
     CHECK(test_validation_limits() == 0);
     CHECK(test_concurrent_execution() == 0);
