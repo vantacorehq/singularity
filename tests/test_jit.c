@@ -478,6 +478,7 @@ static int test_machine_code_export(void) {
     sg_jit *jit = NULL;
     sg_error error;
     uint8_t bytes[64];
+    uint8_t exact[64];
     size_t required = 0;
     uint64_t result = 0;
 
@@ -488,7 +489,11 @@ static int test_machine_code_export(void) {
     CHECK(sg_jit_copy_code(jit, bytes, required - 1u, &required) ==
           SG_BUFFER_TOO_SMALL);
     CHECK(required == sg_jit_code_size(jit));
+    memset(exact, 0xa5, sizeof(exact));
+    CHECK(sg_jit_copy_code(jit, exact, required, &required) == SG_OK);
+    CHECK(exact[required] == 0xa5);
     CHECK(sg_jit_copy_code(jit, bytes, sizeof(bytes), &required) == SG_OK);
+    CHECK(memcmp(bytes, exact, required) == 0);
     CHECK(bytes[0] == 0xf3 && bytes[1] == 0x0f &&
           bytes[2] == 0x1e && bytes[3] == 0xfa);
     CHECK(bytes[required - 1u] == 0xc3);
