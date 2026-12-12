@@ -498,15 +498,29 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
 
     cursor = sg_emit_endbr64((uint8_t *)mapping);
     for (size_t i = 0; i < optimized_count; ++i) {
-        cursor = emit_instruction(cursor, &optimized[i]);
+        /*
+         * Encode each IR operation into bounded scratch storage first. The
+         * executable mapping is updated only after the complete instruction
+         * has been measured and its destination range has been checked.
+         */
+        uint8_t encoded[16];
+        uint8_t *encoded_end = emit_instruction(encoded, &optimized[i]);
+        const size_t encoded_size = (size_t)(encoded_end - encoded);
+        const size_t emitted_size = (size_t)(cursor - (uint8_t *)mapping);
+
+        if (encoded_size > sizeof(encoded) || emitted_size > capacity ||
+            encoded_size > capacity - emitted_size) {
+            free(optimized);
+            (void)munmap(mapping_base, mapping_size);
+            set_error(error, SG_SYSTEM_ERROR, i,
+                      "machine-code instruction exceeds reserved output bounds");
+            return SG_SYSTEM_ERROR;
+        }
+
+        memcpy(cursor, encoded, encoded_size);
+        cursor += encoded_size;
     }
     free(optimized);
-
-    if ((size_t)(cursor - (uint8_t *)mapping) > capacity) {
-        (void)munmap(mapping_base, mapping_size);
-        set_error(error, SG_SYSTEM_ERROR, 0, "machine-code buffer bound exceeded");
-        return SG_SYSTEM_ERROR;
-    }
 
     __builtin___clear_cache((char *)mapping, (char *)cursor);
     if (mprotect(mapping, code_mapping_size, PROT_READ | PROT_EXEC) != 0) {
