@@ -660,7 +660,8 @@ static int emit_register_program(const sg_instruction *instructions,
             const unsigned left_reg = (unsigned)left->reg;
             const unsigned right_reg = (unsigned)right->reg;
             int ok;
-            if (ins.opcode == SG_SHL || ins.opcode == SG_SHR) {
+            if (ins.opcode == SG_SHL || ins.opcode == SG_SHR ||
+                ins.opcode == SG_ROL || ins.opcode == SG_ROR) {
                 ok = emit_shift_reg(&code, ins.opcode, left_reg, right_reg);
             } else {
                 ok = emit_binary_reg(&code, ins.opcode, left_reg, right_reg);
