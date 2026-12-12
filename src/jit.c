@@ -134,6 +134,24 @@ static size_t optimize(const sg_instruction *input, size_t count,
         }
 
         if (is_binary_opcode(current.opcode) && used >= 2 &&
+            output[used - 1].opcode == SG_PUSH_IMM) {
+            const uint64_t right = output[used - 1].immediate;
+            const int annihilator =
+                ((current.opcode == SG_MUL || current.opcode == SG_AND) &&
+                 right == 0) ||
+                (current.opcode == SG_OR && right == UINT64_MAX);
+
+            if (annihilator) {
+                output[used - 2] = (sg_instruction){
+                    SG_PUSH_IMM,
+                    current.opcode == SG_OR ? UINT64_MAX : 0
+                };
+                --used;
+                continue;
+            }
+        }
+
+        if (is_binary_opcode(current.opcode) && used >= 2 &&
             output[used - 2].opcode == SG_PUSH_IMM) {
             const uint64_t left = output[used - 2].immediate;
             const int left_identity =
