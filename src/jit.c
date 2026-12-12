@@ -558,7 +558,8 @@ static int emit_register_program(const sg_instruction *instructions,
             ins.opcode == SG_ARG1) {
             int index = find_free_register(used);
             if (index < 0) {
-                if (!spill_oldest(&code, stack, depth, used, &spill_count,\n                                  free_spill_slots, &free_spill_count))
+                if (!spill_oldest(&code, stack, depth, used, &spill_count,
+                                  free_spill_slots, &free_spill_count))
                     return 0;
                 index = find_free_register(used);
             }
@@ -578,14 +579,16 @@ static int emit_register_program(const sg_instruction *instructions,
         }
 
         if (ins.opcode == SG_NEG || ins.opcode == SG_NOT) {
-            if (!ensure_value_register(&code, &stack[depth - 1u], used,\n                                       free_spill_slots, &free_spill_count) ||
+            if (!ensure_value_register(&code, &stack[depth - 1u], used,
+                                       free_spill_slots, &free_spill_count) ||
                 !emit_unary_reg(&code, ins.opcode,
                                 (unsigned)stack[depth - 1u].reg)) return 0;
             continue;
         }
 
         if (ins.opcode == SG_RET) {
-            if (!ensure_value_register(&code, &stack[0], used,\n                                       free_spill_slots, &free_spill_count)) return 0;
+            if (!ensure_value_register(&code, &stack[0], used,
+                                       free_spill_slots, &free_spill_count)) return 0;
             if (!emit_mov_reg(&code, 0u, (unsigned)stack[0].reg) ||
                 !code_u8(&code, 0x48u) || !code_u8(&code, 0x81u) ||
                 !code_u8(&code, 0xC4u) ||
@@ -598,8 +601,10 @@ static int emit_register_program(const sg_instruction *instructions,
         if (is_binary_opcode(ins.opcode)) {
             sg_value_location *left = &stack[depth - 2u];
             sg_value_location *right = &stack[depth - 1u];
-            if (!ensure_value_register(&code, left, used,\n                                       free_spill_slots, &free_spill_count) ||
-                !ensure_value_register(&code, right, used,\n                                       free_spill_slots, &free_spill_count)) return 0;
+            if (!ensure_value_register(&code, left, used,
+                                       free_spill_slots, &free_spill_count) ||
+                !ensure_value_register(&code, right, used,
+                                       free_spill_slots, &free_spill_count)) return 0;
 
             const unsigned left_reg = (unsigned)left->reg;
             const unsigned right_reg = (unsigned)right->reg;
@@ -630,6 +635,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     uint8_t *cursor;
     size_t optimized_count;
     size_t capacity;
+    size_t emitted_size = 0;
     size_t code_mapping_size;
     size_t page_bytes;
     size_t guard_bytes;
@@ -671,8 +677,13 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
         return SG_SYSTEM_ERROR;
     }
 
-    /* Worst case is 11 bytes per IR instruction; 16 leaves bounded headroom. */
-    capacity = optimized_count * 16u + 16u;
+    /* Bound code growth before reserving writable pages. */
+    if (optimized_count > (SIZE_MAX - 32u) / 32u) {
+        free(optimized);
+        set_error(error, SG_PROGRAM_TOO_LARGE, 0, "machine-code capacity overflow");
+        return SG_PROGRAM_TOO_LARGE;
+    }
+    capacity = optimized_count * 32u + 32u;
     page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0) {
         free(optimized);
