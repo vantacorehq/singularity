@@ -22,6 +22,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes cmake ninja-build nasm binutils
+      - name: Validate showcase runner syntax
+        run: bash -n run_showcase.sh
       - name: Configure
         env:
           CC: ${{ matrix.compiler }}
