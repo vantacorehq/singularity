@@ -452,6 +452,47 @@ static int test_concurrent_execution(void) {
     return 0;
 }
 
+static int test_optimizer_identical_subexpressions(void) {
+    const sg_instruction xor_same[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
+        { SG_XOR, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction sub_same[] = {
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 11 }, { SG_MUL, 0 },
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 11 }, { SG_MUL, 0 },
+        { SG_SUB, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction eq_same[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 3 }, { SG_XOR, 0 },
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 3 }, { SG_XOR, 0 },
+        { SG_EQ, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction ult_same[] = {
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 5 }, { SG_OR, 0 },
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 5 }, { SG_OR, 0 },
+        { SG_ULT, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction and_same[] = {
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 9 }, { SG_ADD, 0 },
+        { SG_ARG0, 0 }, { SG_PUSH_IMM, 9 }, { SG_ADD, 0 },
+        { SG_AND, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction or_same[] = {
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 13 }, { SG_XOR, 0 },
+        { SG_ARG1, 0 }, { SG_PUSH_IMM, 13 }, { SG_XOR, 0 },
+        { SG_OR, 0 }, { SG_RET, 0 }
+    };
+
+    CHECK(check_program(xor_same, 8, UINT64_C(0x12345678), 19) == 0);
+    CHECK(check_program(sub_same, 8, 7, UINT64_C(0xfedcba9876543210)) == 0);
+    CHECK(check_program(eq_same, 8, UINT64_MAX, 0) == 0);
+    CHECK(check_program(ult_same, 8, 0, UINT64_MAX) == 0);
+    CHECK(check_program(and_same, 8, UINT64_C(0xabcdef), 0) == 0);
+    CHECK(check_program(or_same, 8, 0, UINT64_C(0xdeadbeef)) == 0);
+    return 0;
+}
+
 static int test_optimizer_nested_expression_rewrites(void) {
     const sg_instruction right_annihilator[] = {
         { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
@@ -633,6 +674,7 @@ int main(void) {
     CHECK(test_optimizer_identities() == 0);
     CHECK(test_optimizer_unary_and_left_identities() == 0);
     CHECK(test_optimizer_right_annihilators_and_zero_subtract() == 0);
+    CHECK(test_optimizer_identical_subexpressions() == 0);
     CHECK(test_optimizer_nested_expression_rewrites() == 0);
     CHECK(test_argument_order() == 0);
     CHECK(test_extended_integer_ops() == 0);
