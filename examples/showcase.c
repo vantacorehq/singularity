@@ -35,7 +35,7 @@ static uint64_t reference(const sg_program *p, uint64_t a, uint64_t b) {
         case SG_SHR: r=s[--n]; l=s[--n]; s[n++]=l>>(r&63u); break;
         case SG_EQ:  r=s[--n]; l=s[--n]; s[n++]=(l==r); break;
         case SG_ULT: r=s[--n]; l=s[--n]; s[n++]=(l<r); break;
-        case SG_SLT: r=s[--n]; l=s[--n]; s[n++]=((int64_t)l<(int64_t)r); break;
+        case SG_SLT: r=s[--n]; l=s[--n]; s[n++]=((l ^ UINT64_C(0x8000000000000000)) < (r ^ UINT64_C(0x8000000000000000))); break;
         case SG_NEG: s[n-1u]=0u-s[n-1u]; break;
         case SG_NOT: s[n-1u]=~s[n-1u]; break;
         case SG_RET: return s[0];
