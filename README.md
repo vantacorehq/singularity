@@ -51,6 +51,9 @@ Programs are postfix instruction streams. The two input arguments are exposed as
 | `ARG0` / `ARG1` | Push the corresponding function argument |
 | `ADD`, `SUB`, `MUL` | Unsigned 64-bit arithmetic; overflow wraps modulo 2^64 |
 | `XOR`, `AND`, `OR` | 64-bit bitwise operation |
+| `SHL`, `SHR` | Logical shifts; shift count is masked to 0–63 |
+| `EQ`, `ULT` | Equality and unsigned less-than; result is 0 or 1 |
+| `NEG`, `NOT` | Two's-complement negation and bitwise complement |
 | `RET` | Return the single remaining stack value |
 
 The validator rejects unknown opcodes, stack underflow, excessive instruction or stack depth, missing returns, and trailing instructions after a return.
@@ -106,7 +109,7 @@ The public API is declared in [include/singularity.h](include/singularity.h).
 - A deterministic 2,000-program differential corpus exercises mixed operations and operand values.
 - Concurrent callers execute the same immutable JIT mapping from four threads.
 - Boundary tests cover the instruction-count and virtual-stack limits.
-- Dedicated cases cover argument ordering, wraparound, constant folding, malformed IR, and stack discipline.
+- Dedicated cases cover arithmetic, shifts, comparisons, unary operations, argument ordering, wraparound, constant folding, malformed IR, and stack discipline.
 - CI builds with both GCC and Clang and executes the generated native code.
 
 ## Memory permissions
