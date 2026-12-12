@@ -65,6 +65,7 @@ static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
         case SG_SHR: return left >> (right & 63u);
         case SG_EQ:  return left == right ? 1u : 0u;
         case SG_ULT: return left < right ? 1u : 0u;
+        case SG_SLT: return (int64_t)left < (int64_t)right ? 1u : 0u;
         default:     return 0;
     }
 }
@@ -191,7 +192,7 @@ static size_t optimize(const sg_instruction *input, size_t count,
                     continue;
                 }
                 if (current.opcode == SG_XOR || current.opcode == SG_SUB ||
-                    current.opcode == SG_ULT || current.opcode == SG_EQ) {
+                    current.opcode == SG_ULT || current.opcode == SG_SLT || current.opcode == SG_EQ) {
                     const uint64_t folded =
                         current.opcode == SG_EQ ? 1u : 0u;
                     output[left.start] =
@@ -300,6 +301,7 @@ static sg_status validate(const sg_program *program, sg_error *error) {
             case SG_SHR:
             case SG_EQ:
             case SG_ULT:
+            case SG_SLT:
                 if (depth < 2) {
                     set_error(error, SG_INVALID_PROGRAM, i,
                               "binary operation requires two stack values");
@@ -425,7 +427,8 @@ static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
         case SG_AND: operation = 0x21u; break;
         case SG_OR:  operation = 0x09u; break;
         case SG_EQ:
-        case SG_ULT: operation = 0x39u; break;
+        case SG_ULT:
+        case SG_SLT: operation = 0x39u; break;
         case SG_MUL: {
             const uint8_t mul_rex = (uint8_t)(0x48u |
                 (destination >= 8u ? 4u : 0u) | (source >= 8u ? 1u : 0u));
@@ -441,7 +444,8 @@ static int emit_binary_reg(sg_code_buffer *code, uint8_t opcode,
             ((source & 7u) << 3u) | (destination & 7u)))) return 0;
 
     if (opcode == SG_EQ || opcode == SG_ULT) {
-        const uint8_t condition = opcode == SG_EQ ? 0x94u : 0x92u;
+        const uint8_t condition = opcode == SG_EQ ? 0x94u :
+            (opcode == SG_SLT ? 0x9Cu : 0x92u);
         const uint8_t byte_rex = (uint8_t)(0x40u |
             (destination >= 8u ? 1u : 0u));
         const uint8_t byte_modrm = (uint8_t)(0xC0u | (destination & 7u));
