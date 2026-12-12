@@ -15,6 +15,7 @@
 typedef uint64_t (*sg_native_fn)(uint64_t, uint64_t);
 
 struct sg_jit {
+    void *mapping_base;
     void *mapping;
     size_t mapping_size;
     size_t code_size;
@@ -404,10 +405,12 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
                      sg_error *error) {
     sg_instruction *optimized = NULL;
     sg_jit *jit = NULL;
+    void *mapping_base = MAP_FAILED;
     void *mapping = MAP_FAILED;
     uint8_t *cursor;
     size_t optimized_count;
     size_t capacity;
+    size_t code_mapping_size;
     size_t mapping_size;
     long page_size;
     sg_status status;
@@ -438,20 +441,39 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     /* Worst case is 11 bytes per IR instruction; 16 leaves bounded headroom. */
     capacity = optimized_count * 16u + 16u;
     page_size = sysconf(_SC_PAGESIZE);
-    if (page_size <= 0 || capacity > SIZE_MAX - (size_t)page_size) {
+    if (page_size <= 0 ||
+        capacity > SIZE_MAX - ((size_t)page_size - 1u)) {
         free(optimized);
         set_error(error, SG_SYSTEM_ERROR, 0, "cannot determine memory page size");
         return SG_SYSTEM_ERROR;
     }
-    mapping_size = ((capacity + (size_t)page_size - 1u) /
-                    (size_t)page_size) * (size_t)page_size;
-
-    mapping = mmap(NULL, mapping_size, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (mapping == MAP_FAILED) {
+    code_mapping_size = ((capacity + (size_t)page_size - 1u) /
+                         (size_t)page_size) * (size_t)page_size;
+    if (code_mapping_size > SIZE_MAX - 2u * (size_t)page_size) {
         free(optimized);
-        set_error(error, SG_OUT_OF_MEMORY, 0, "mmap failed for code buffer");
+        set_error(error, SG_PROGRAM_TOO_LARGE, 0,
+                  "guarded code mapping size overflow");
+        return SG_PROGRAM_TOO_LARGE;
+    }
+    mapping_size = code_mapping_size + 2u * (size_t)page_size;
+
+    /*
+     * Keep one inaccessible page on either side of the code region. The
+     * executable mapping is never writable and executable simultaneously.
+     */
+    mapping_base = mmap(NULL, mapping_size, PROT_NONE,
+                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapping_base == MAP_FAILED) {
+        free(optimized);
+        set_error(error, SG_OUT_OF_MEMORY, 0, "mmap failed for guarded code buffer");
         return SG_OUT_OF_MEMORY;
+    }
+    mapping = (uint8_t *)mapping_base + (size_t)page_size;
+    if (mprotect(mapping, code_mapping_size, PROT_READ | PROT_WRITE) != 0) {
+        (void)munmap(mapping_base, mapping_size);
+        free(optimized);
+        set_error(error, SG_SYSTEM_ERROR, 0, "mprotect failed for writable code buffer");
+        return SG_SYSTEM_ERROR;
     }
 
     cursor = sg_emit_endbr64((uint8_t *)mapping);
@@ -461,13 +483,13 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
     free(optimized);
 
     if ((size_t)(cursor - (uint8_t *)mapping) > capacity) {
-        (void)munmap(mapping, mapping_size);
+        (void)munmap(mapping_base, mapping_size);
         set_error(error, SG_SYSTEM_ERROR, 0, "machine-code buffer bound exceeded");
         return SG_SYSTEM_ERROR;
     }
 
     __builtin___clear_cache((char *)mapping, (char *)cursor);
-    if (mprotect(mapping, mapping_size, PROT_READ | PROT_EXEC) != 0) {
+    if (mprotect(mapping, code_mapping_size, PROT_READ | PROT_EXEC) != 0) {
         (void)munmap(mapping, mapping_size);
         set_error(error, SG_SYSTEM_ERROR, 0, "mprotect failed for executable code");
         return SG_SYSTEM_ERROR;
@@ -482,6 +504,7 @@ sg_status sg_compile(const sg_program *program, sg_jit **out,
 
     _Static_assert(sizeof(sg_native_fn) == sizeof(mapping),
                    "function and data pointers must have equal size");
+    jit->mapping_base = mapping_base;
     jit->mapping = mapping;
     jit->mapping_size = mapping_size;
     jit->code_size = (size_t)(cursor - (uint8_t *)mapping);
@@ -504,7 +527,7 @@ void sg_jit_destroy(sg_jit *jit) {
         return;
     }
     if (jit->mapping != NULL) {
-        (void)munmap(jit->mapping, jit->mapping_size);
+        (void)munmap(jit->mapping_base, jit->mapping_size);
     }
     free(jit);
 }
