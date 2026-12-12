@@ -58,7 +58,10 @@ typedef struct sg_error {
  */
 sg_status sg_compile(const sg_program *program, sg_jit **out, sg_error *error);
 
-/* Execute the compiled function with two unsigned 64-bit arguments. */
+/*
+ * Execute the compiled function with two unsigned 64-bit arguments.
+ * Calls may run concurrently; destroy the handle only after all calls return.
+ */
 sg_status sg_jit_call(const sg_jit *jit, uint64_t arg0, uint64_t arg1,
                       uint64_t *result);
 
