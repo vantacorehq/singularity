@@ -1,0 +1,341 @@
+#define _GNU_SOURCE
+
+#include "singularity.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#if !defined(__x86_64__) || !defined(__linux__)
+#error "SINGULARITY currently requires Linux x86-64."
+#endif
+
+typedef uint64_t (*sg_native_fn)(uint64_t, uint64_t);
+
+struct sg_jit {
+    void *mapping;
+    size_t mapping_size;
+    size_t code_size;
+    sg_native_fn function;
+};
+
+extern uint8_t *sg_emit_mov_rax_imm64(uint8_t *dst, uint64_t value);
+extern uint8_t *sg_emit_push_rax(uint8_t *dst);
+extern uint8_t *sg_emit_pop_rax(uint8_t *dst);
+extern uint8_t *sg_emit_pop_r10(uint8_t *dst);
+extern uint8_t *sg_emit_mov_rax_rdi(uint8_t *dst);
+extern uint8_t *sg_emit_mov_rax_rsi(uint8_t *dst);
+extern uint8_t *sg_emit_add_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_sub_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_imul_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_xor_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_and_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_or_rax_r10(uint8_t *dst);
+extern uint8_t *sg_emit_ret(uint8_t *dst);
+
+static void set_error(sg_error *error, sg_status code, size_t index,
+                      const char *message) {
+    if (error == NULL) {
+        return;
+    }
+    error->code = code;
+    error->instruction_index = index;
+    (void)snprintf(error->message, sizeof(error->message), "%s", message);
+}
+
+const char *sg_status_name(sg_status status) {
+    switch (status) {
+        case SG_OK: return "ok";
+        case SG_INVALID_ARGUMENT: return "invalid argument";
+        case SG_INVALID_PROGRAM: return "invalid program";
+        case SG_PROGRAM_TOO_LARGE: return "program too large";
+        case SG_OUT_OF_MEMORY: return "out of memory";
+        case SG_SYSTEM_ERROR: return "system error";
+        default: return "unknown status";
+    }
+}
+
+static int is_binary_opcode(uint8_t opcode) {
+    return opcode == SG_ADD || opcode == SG_SUB || opcode == SG_MUL ||
+           opcode == SG_XOR || opcode == SG_AND || opcode == SG_OR;
+}
+
+static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
+    switch (opcode) {
+        case SG_ADD: return left + right;
+        case SG_SUB: return left - right;
+        case SG_MUL: return left * right;
+        case SG_XOR: return left ^ right;
+        case SG_AND: return left & right;
+        case SG_OR:  return left | right;
+        default:     return 0;
+    }
+}
+
+/* Local constant folding over postfix IR. Unsigned arithmetic is intentional. */
+static size_t optimize(const sg_instruction *input, size_t count,
+                       sg_instruction *output) {
+    size_t used = 0;
+
+    for (size_t i = 0; i < count; ++i) {
+        const sg_instruction current = input[i];
+
+        if (is_binary_opcode(current.opcode) && used >= 2 &&
+            output[used - 2].opcode == SG_PUSH_IMM &&
+            output[used - 1].opcode == SG_PUSH_IMM) {
+            const uint64_t value = fold_binary(
+                current.opcode,
+                output[used - 2].immediate,
+                output[used - 1].immediate);
+            output[used - 2].immediate = value;
+            --used;
+            continue;
+        }
+
+        output[used++] = current;
+    }
+
+    return used;
+}
+
+static sg_status validate(const sg_program *program, sg_error *error) {
+    size_t depth = 0;
+    int saw_return = 0;
+
+    if (program == NULL || program->instructions == NULL ||
+        program->count == 0) {
+        set_error(error, SG_INVALID_ARGUMENT, 0,
+                  "program and instruction array must be non-empty");
+        return SG_INVALID_ARGUMENT;
+    }
+    if (program->count > SG_MAX_INSTRUCTIONS) {
+        set_error(error, SG_PROGRAM_TOO_LARGE, program->count,
+                  "instruction limit exceeded");
+        return SG_PROGRAM_TOO_LARGE;
+    }
+
+    for (size_t i = 0; i < program->count; ++i) {
+        const uint8_t opcode = program->instructions[i].opcode;
+
+        if (saw_return) {
+            set_error(error, SG_INVALID_PROGRAM, i,
+                      "instructions after return are not permitted");
+            return SG_INVALID_PROGRAM;
+        }
+
+        switch (opcode) {
+            case SG_PUSH_IMM:
+            case SG_ARG0:
+            case SG_ARG1:
+                if (depth == SG_MAX_STACK_DEPTH) {
+                    set_error(error, SG_PROGRAM_TOO_LARGE, i,
+                              "value stack limit exceeded");
+                    return SG_PROGRAM_TOO_LARGE;
+                }
+                ++depth;
+                break;
+
+            case SG_ADD:
+            case SG_SUB:
+            case SG_MUL:
+            case SG_XOR:
+            case SG_AND:
+            case SG_OR:
+                if (depth < 2) {
+                    set_error(error, SG_INVALID_PROGRAM, i,
+                              "binary operation requires two stack values");
+                    return SG_INVALID_PROGRAM;
+                }
+                --depth;
+                break;
+
+            case SG_RET:
+                if (depth != 1 || i + 1 != program->count) {
+                    set_error(error, SG_INVALID_PROGRAM, i,
+                              "return must be final and consume one value");
+                    return SG_INVALID_PROGRAM;
+                }
+                depth = 0;
+                saw_return = 1;
+                break;
+
+            default:
+                set_error(error, SG_INVALID_PROGRAM, i,
+                          "unknown instruction opcode");
+                return SG_INVALID_PROGRAM;
+        }
+    }
+
+    if (!saw_return) {
+        set_error(error, SG_INVALID_PROGRAM, program->count,
+                  "program has no return instruction");
+        return SG_INVALID_PROGRAM;
+    }
+
+    return SG_OK;
+}
+
+static uint8_t *emit_instruction(uint8_t *cursor,
+                                const sg_instruction *instruction) {
+    switch (instruction->opcode) {
+        case SG_PUSH_IMM:
+            cursor = sg_emit_mov_rax_imm64(cursor, instruction->immediate);
+            return sg_emit_push_rax(cursor);
+        case SG_ARG0:
+            cursor = sg_emit_mov_rax_rdi(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_ARG1:
+            cursor = sg_emit_mov_rax_rsi(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_ADD:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_add_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_SUB:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_sub_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_MUL:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_imul_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_XOR:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_xor_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_AND:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_and_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_OR:
+            cursor = sg_emit_pop_r10(cursor);
+            cursor = sg_emit_pop_rax(cursor);
+            cursor = sg_emit_or_rax_r10(cursor);
+            return sg_emit_push_rax(cursor);
+        case SG_RET:
+            cursor = sg_emit_pop_rax(cursor);
+            return sg_emit_ret(cursor);
+        default:
+            return cursor;
+    }
+}
+
+sg_status sg_compile(const sg_program *program, sg_jit **out,
+                     sg_error *error) {
+    sg_instruction *optimized = NULL;
+    sg_jit *jit = NULL;
+    void *mapping = MAP_FAILED;
+    uint8_t *cursor;
+    size_t optimized_count;
+    size_t capacity;
+    size_t mapping_size;
+    long page_size;
+    sg_status status;
+
+    if (out == NULL) {
+        set_error(error, SG_INVALID_ARGUMENT, 0, "output handle is required");
+        return SG_INVALID_ARGUMENT;
+    }
+    *out = NULL;
+    if (error != NULL) {
+        error->code = SG_OK;
+        error->instruction_index = 0;
+        error->message[0] = '\0';
+    }
+
+    status = validate(program, error);
+    if (status != SG_OK) {
+        return status;
+    }
+
+    optimized = calloc(program->count, sizeof(*optimized));
+    if (optimized == NULL) {
+        set_error(error, SG_OUT_OF_MEMORY, 0, "cannot allocate optimizer buffer");
+        return SG_OUT_OF_MEMORY;
+    }
+    optimized_count = optimize(program->instructions, program->count, optimized);
+
+    /* Worst case is 11 bytes per IR instruction; 16 leaves bounded headroom. */
+    capacity = optimized_count * 16u + 16u;
+    page_size = sysconf(_SC_PAGESIZE);
+    if (page_size <= 0 || capacity > SIZE_MAX - (size_t)page_size) {
+        free(optimized);
+        set_error(error, SG_SYSTEM_ERROR, 0, "cannot determine memory page size");
+        return SG_SYSTEM_ERROR;
+    }
+    mapping_size = ((capacity + (size_t)page_size - 1u) /
+                    (size_t)page_size) * (size_t)page_size;
+
+    mapping = mmap(NULL, mapping_size, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapping == MAP_FAILED) {
+        free(optimized);
+        set_error(error, SG_OUT_OF_MEMORY, 0, "mmap failed for code buffer");
+        return SG_OUT_OF_MEMORY;
+    }
+
+    cursor = (uint8_t *)mapping;
+    for (size_t i = 0; i < optimized_count; ++i) {
+        cursor = emit_instruction(cursor, &optimized[i]);
+    }
+    free(optimized);
+
+    if ((size_t)(cursor - (uint8_t *)mapping) > capacity) {
+        (void)munmap(mapping, mapping_size);
+        set_error(error, SG_SYSTEM_ERROR, 0, "machine-code buffer bound exceeded");
+        return SG_SYSTEM_ERROR;
+    }
+
+    __builtin___clear_cache((char *)mapping, (char *)cursor);
+    if (mprotect(mapping, mapping_size, PROT_READ | PROT_EXEC) != 0) {
+        (void)munmap(mapping, mapping_size);
+        set_error(error, SG_SYSTEM_ERROR, 0, "mprotect failed for executable code");
+        return SG_SYSTEM_ERROR;
+    }
+
+    jit = calloc(1, sizeof(*jit));
+    if (jit == NULL) {
+        (void)munmap(mapping, mapping_size);
+        set_error(error, SG_OUT_OF_MEMORY, 0, "cannot allocate JIT handle");
+        return SG_OUT_OF_MEMORY;
+    }
+
+    _Static_assert(sizeof(sg_native_fn) == sizeof(mapping),
+                   "function and data pointers must have equal size");
+    jit->mapping = mapping;
+    jit->mapping_size = mapping_size;
+    jit->code_size = (size_t)(cursor - (uint8_t *)mapping);
+    memcpy(&jit->function, &mapping, sizeof(jit->function));
+    *out = jit;
+    return SG_OK;
+}
+
+sg_status sg_jit_call(const sg_jit *jit, uint64_t arg0, uint64_t arg1,
+                      uint64_t *result) {
+    if (jit == NULL || result == NULL || jit->function == NULL) {
+        return SG_INVALID_ARGUMENT;
+    }
+    *result = jit->function(arg0, arg1);
+    return SG_OK;
+}
+
+void sg_jit_destroy(sg_jit *jit) {
+    if (jit == NULL) {
+        return;
+    }
+    if (jit->mapping != NULL) {
+        (void)munmap(jit->mapping, jit->mapping_size);
+    }
+    free(jit);
+}
+
+size_t sg_jit_code_size(const sg_jit *jit) {
+    return jit == NULL ? 0u : jit->code_size;
+}
