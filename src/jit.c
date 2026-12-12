@@ -50,7 +50,8 @@ static int is_binary_opcode(uint8_t opcode) {
     return opcode == SG_ADD || opcode == SG_SUB || opcode == SG_MUL ||
            opcode == SG_XOR || opcode == SG_AND || opcode == SG_OR ||
            opcode == SG_SHL || opcode == SG_SHR || opcode == SG_EQ ||
-           opcode == SG_ULT || opcode == SG_SLT;
+           opcode == SG_ULT || opcode == SG_SLT ||
+           opcode == SG_ROL || opcode == SG_ROR;
 }
 
 static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
@@ -67,6 +68,14 @@ static uint64_t fold_binary(uint8_t opcode, uint64_t left, uint64_t right) {
         case SG_ULT: return left < right ? 1u : 0u;
         case SG_SLT: return (left ^ UINT64_C(0x8000000000000000)) <
             (right ^ UINT64_C(0x8000000000000000)) ? 1u : 0u;
+        case SG_ROL: {
+            const unsigned count = (unsigned)(right & 63u);
+            return (left << count) | (left >> ((64u - count) & 63u));
+        }
+        case SG_ROR: {
+            const unsigned count = (unsigned)(right & 63u);
+            return (left >> count) | (left << ((64u - count) & 63u));
+        }
         default:     return 0;
     }
 }
@@ -76,7 +85,8 @@ static int is_right_identity(uint8_t opcode, uint64_t value) {
              opcode == SG_XOR || opcode == SG_OR) && value == 0) ||
            (opcode == SG_MUL && value == 1) ||
            ((opcode == SG_AND) && value == UINT64_MAX) ||
-           ((opcode == SG_SHL || opcode == SG_SHR) && value == 0);
+           ((opcode == SG_SHL || opcode == SG_SHR ||
+             opcode == SG_ROL || opcode == SG_ROR) && value == 0);
 }
 
 /*
@@ -303,6 +313,8 @@ static sg_status validate(const sg_program *program, sg_error *error) {
             case SG_EQ:
             case SG_ULT:
             case SG_SLT:
+            case SG_ROL:
+            case SG_ROR:
                 if (depth < 2) {
                     set_error(error, SG_INVALID_PROGRAM, i,
                               "binary operation requires two stack values");
@@ -482,7 +494,8 @@ static int emit_shift_reg(sg_code_buffer *code, uint8_t opcode,
     if (!emit_mov_reg(code, 1u, count_reg)) return 0; /* RCX <- count */
     const uint8_t rex = (uint8_t)(0x48u |
         (destination >= 8u ? 1u : 0u));
-    const uint8_t extension = opcode == SG_SHL ? 4u : 5u;
+    const uint8_t extension = opcode == SG_SHL ? 4u :
+        (opcode == SG_SHR ? 5u : (opcode == SG_ROL ? 0u : 1u));
     return code_u8(code, rex) && code_u8(code, 0xD3u) &&
         code_u8(code, (uint8_t)(0xC0u |
             (extension << 3u) | (destination & 7u)));
