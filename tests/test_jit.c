@@ -290,6 +290,40 @@ static int test_optimizer_identities(void) {
     return 0;
 }
 
+static int test_optimizer_unary_and_left_identities(void) {
+    const sg_instruction unary[] = {
+        { SG_PUSH_IMM, UINT64_C(0x123456789abcdef0) },
+        { SG_NEG, 0 }, { SG_NOT, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction add_left_zero[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction multiply_left_one[] = {
+        { SG_PUSH_IMM, 1 }, { SG_ARG0, 0 }, { SG_MUL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction multiply_left_zero[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_MUL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction or_left_ones[] = {
+        { SG_PUSH_IMM, UINT64_MAX }, { SG_ARG0, 0 },
+        { SG_OR, 0 }, { SG_RET, 0 }
+    };
+
+    CHECK(check_program(unary, 4, 0, 0) == 0);
+    CHECK(check_program(add_left_zero, 4, UINT64_C(0xfedcba9876543210), 0) == 0);
+    CHECK(check_program(multiply_left_one, 4, 991, 0) == 0);
+    CHECK(check_program(multiply_left_zero, 4, UINT64_MAX, 0) == 0);
+    CHECK(check_program(or_left_ones, 4, 0, 0) == 0);
+
+    const sg_program optimized = { add_left_zero, 4 };
+    sg_jit *jit = NULL;
+    sg_error error;
+    CHECK(sg_compile(&optimized, &jit, &error) == SG_OK);
+    CHECK(sg_jit_code_size(jit) == 10);
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 static int test_validation_limits(void) {
     sg_instruction *instructions =
         calloc(SG_MAX_INSTRUCTIONS + 1u, sizeof(*instructions));
@@ -376,6 +410,7 @@ int main(void) {
     CHECK(test_unsigned_wraparound() == 0);
     CHECK(test_constant_folding() == 0);
     CHECK(test_optimizer_identities() == 0);
+    CHECK(test_optimizer_unary_and_left_identities() == 0);
     CHECK(test_argument_order() == 0);
     CHECK(test_extended_integer_ops() == 0);
     CHECK(test_invalid_programs() == 0);
