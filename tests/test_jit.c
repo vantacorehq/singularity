@@ -235,6 +235,8 @@ static int test_differential_corpus(void) {
         }
         instructions[count++] = (sg_instruction){ SG_RET, 0 };
 
+        fprintf(stderr, "trial=%zu count=%zu depth=%zu\\n", trial, count, depth);
+        fflush(stderr);
         if (check_program(instructions, count, random_next(&seed),
                           random_next(&seed)) != 0) {
             fprintf(stderr, "differential trial %zu failed\n", trial);
