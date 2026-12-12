@@ -56,6 +56,7 @@ Programs are postfix instruction streams. The two input arguments are exposed as
 | `ADD`, `SUB`, `MUL` | Unsigned 64-bit arithmetic; overflow wraps modulo 2^64 |
 | `XOR`, `AND`, `OR` | 64-bit bitwise operation |
 | `SHL`, `SHR` | Logical shifts; shift count is masked to 0–63 |
+| `ROL`, `ROR` | 64-bit rotate-left and rotate-right; count is masked to 0–63 |
 | `EQ`, `ULT`, `SLT` | Equality, unsigned less-than, and signed two's-complement less-than; result is 0 or 1 |
 | `NEG`, `NOT` | Two's-complement negation and bitwise complement |
 | `RET` | Return the single remaining stack value |
