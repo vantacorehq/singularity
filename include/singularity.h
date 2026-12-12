@@ -28,7 +28,9 @@ typedef enum sg_opcode {
     SG_NEG,
     SG_NOT,
     SG_RET,
-    SG_SLT
+    SG_SLT,
+    SG_ROL,
+    SG_ROR
 } sg_opcode;
 
 typedef struct sg_instruction {
