@@ -295,16 +295,25 @@ static int test_concurrent_execution(void) {
     sg_error error;
 
     CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    size_t created = 0;
+    int failed = 0;
+
     for (size_t i = 0; i < 4; ++i) {
         contexts[i] = (thread_context){ jit, (uint64_t)i << 32, 0 };
-        CHECK(pthread_create(&threads[i], NULL, concurrent_worker,
-                             &contexts[i]) == 0);
+        if (pthread_create(&threads[i], NULL, concurrent_worker,
+                           &contexts[i]) != 0) {
+            failed = 1;
+            break;
+        }
+        ++created;
     }
-    for (size_t i = 0; i < 4; ++i) {
-        CHECK(pthread_join(threads[i], NULL) == 0);
-        CHECK(contexts[i].failed == 0);
+    for (size_t i = 0; i < created; ++i) {
+        if (pthread_join(threads[i], NULL) != 0 || contexts[i].failed != 0) {
+            failed = 1;
+        }
     }
     sg_jit_destroy(jit);
+    CHECK(failed == 0);
     return 0;
 }
 
