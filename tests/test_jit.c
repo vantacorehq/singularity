@@ -896,7 +896,7 @@ static int test_binary_constant_boundary_matrix(void) {
                         fprintf(stderr,
                             "constant-boundary mismatch: opcode=%u constant=%zu "
                             "side=%zu input=%zu got=%016" PRIx64
-                            " expected=%016" PRIx64 "\\n",
+                            " expected=%016" PRIx64 "\n",
                             (unsigned)operations[op], constant,
                             constant_on_left, input, actual, expected);
                         sg_jit_destroy(jit);
