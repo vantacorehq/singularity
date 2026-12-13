@@ -930,6 +930,6 @@ int main(void) {
     CHECK(test_differential_corpus() == 0);
     CHECK(test_differential_boundary_matrix() == 0);
     CHECK(test_binary_constant_boundary_matrix() == 0);
-    puts("SINGULARITY: all JIT tests passed (10,000 random programs, 15,360 boundary executions, 1,872 constant-boundary executions, concurrent execution)");
+    puts("SINGULARITY: all JIT tests passed (10,000 random programs, 15,360 boundary executions, 3,744 constant-boundary executions, concurrent execution)");
     return 0;
 }
