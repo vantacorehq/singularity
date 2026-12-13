@@ -768,7 +768,8 @@ static int test_differential_boundary_matrix(void) {
     };
     static const uint8_t binary_ops[] = {
         SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND,
-        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT
+        SG_OR, SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT,
+        SG_ROL, SG_ROR
     };
     uint64_t seed = UINT64_C(0xd1b54a32d192ed03);
 
@@ -801,7 +802,7 @@ static int test_differential_boundary_matrix(void) {
                 };
             } else {
                 instructions[count++] = (sg_instruction){
-                    binary_ops[(choice >> 8) % 11u], 0
+                    binary_ops[(choice >> 8) % 13u], 0
                 };
                 --depth;
             }
@@ -839,6 +840,76 @@ static int test_differential_boundary_matrix(void) {
     return 0;
 }
 
+static int test_binary_constant_boundary_matrix(void) {
+    static const uint64_t constants[] = {
+        0, 1, 2, 3, 63, 64, 65,
+        UINT64_C(0x7fffffffffffffff),
+        UINT64_C(0x8000000000000000),
+        UINT64_MAX,
+        UINT64_C(0xaaaaaaaaaaaaaaaa),
+        UINT64_C(0x5555555555555555)
+    };
+    static const uint64_t inputs[] = {
+        0, 1, 2, 31, 63, 64, 65,
+        UINT64_C(0x7fffffffffffffff),
+        UINT64_C(0x8000000000000000),
+        UINT64_MAX,
+        UINT64_C(0xaaaaaaaaaaaaaaaa),
+        UINT64_C(0x5555555555555555)
+    };
+    static const uint8_t operations[] = {
+        SG_ADD, SG_SUB, SG_MUL, SG_XOR, SG_AND, SG_OR,
+        SG_SHL, SG_SHR, SG_EQ, SG_ULT, SG_SLT, SG_ROL, SG_ROR
+    };
+
+    for (size_t op = 0; op < sizeof(operations) / sizeof(operations[0]); ++op) {
+        for (size_t constant = 0;
+             constant < sizeof(constants) / sizeof(constants[0]); ++constant) {
+            for (size_t constant_on_left = 0; constant_on_left < 2;
+                 ++constant_on_left) {
+                sg_instruction instructions[4];
+                instructions[0] = constant_on_left
+                    ? (sg_instruction){ SG_PUSH_IMM, constants[constant] }
+                    : (sg_instruction){ SG_ARG0, 0 };
+                instructions[1] = constant_on_left
+                    ? (sg_instruction){ SG_ARG0, 0 }
+                    : (sg_instruction){ SG_PUSH_IMM, constants[constant] };
+                instructions[2] = (sg_instruction){ operations[op], 0 };
+                instructions[3] = (sg_instruction){ SG_RET, 0 };
+
+                const sg_program program = { instructions, 4 };
+                sg_jit *jit = NULL;
+                sg_error error;
+                CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+                CHECK(jit != NULL && sg_jit_code_size(jit) != 0u);
+
+                for (size_t input = 0;
+                     input < sizeof(inputs) / sizeof(inputs[0]); ++input) {
+                    const uint64_t arg0 = inputs[input];
+                    const uint64_t arg1 = inputs[
+                        (input * 5u + constant) %
+                        (sizeof(inputs) / sizeof(inputs[0]))];
+                    const uint64_t expected = reference(&program, arg0, arg1);
+                    uint64_t actual = 0;
+                    if (sg_jit_call(jit, arg0, arg1, &actual) != SG_OK ||
+                        actual != expected) {
+                        fprintf(stderr,
+                            "constant-boundary mismatch: opcode=%u constant=%zu "
+                            "side=%zu input=%zu got=%016" PRIx64
+                            " expected=%016" PRIx64 "\\n",
+                            (unsigned)operations[op], constant,
+                            constant_on_left, input, actual, expected);
+                        sg_jit_destroy(jit);
+                        return 1;
+                    }
+                }
+                sg_jit_destroy(jit);
+            }
+        }
+    }
+    return 0;
+}
+
 int main(void) {
     CHECK(test_basic_arithmetic() == 0);
     CHECK(test_unsigned_wraparound() == 0);
@@ -858,6 +929,7 @@ int main(void) {
     CHECK(test_machine_code_export() == 0);
     CHECK(test_differential_corpus() == 0);
     CHECK(test_differential_boundary_matrix() == 0);
-    puts("SINGULARITY: all JIT tests passed (10,000 random programs + 15,360 boundary executions, concurrent execution)");
+    CHECK(test_binary_constant_boundary_matrix() == 0);
+    puts("SINGULARITY: all JIT tests passed (10,000 random programs, 15,360 boundary executions, 1,872 constant-boundary executions, concurrent execution)");
     return 0;
 }
