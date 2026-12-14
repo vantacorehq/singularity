@@ -686,12 +686,33 @@ static int test_optimizer_nested_expression_rewrites(void) {
         { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 }, { SG_ADD, 0 },
         { SG_PUSH_IMM, 0 }, { SG_ADD, 0 }, { SG_RET, 0 }
     };
+    const sg_instruction rotate_left_zero[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG0, 0 }, { SG_PUSH_IMM, 7 },
+        { SG_ADD, 0 }, { SG_ROL, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction rotate_right_zero[] = {
+        { SG_PUSH_IMM, 0 }, { SG_ARG1, 0 }, { SG_PUSH_IMM, 63 },
+        { SG_XOR, 0 }, { SG_ROR, 0 }, { SG_RET, 0 }
+    };
+    const sg_instruction constant_zero[] = {
+        { SG_PUSH_IMM, 0 }, { SG_RET, 0 }
+    };
+    size_t rotate_left_size = 0;
+    size_t rotate_right_size = 0;
+    size_t constant_zero_size = 0;
 
     CHECK(check_program(right_annihilator, 6, 91, 0) == 0);
     CHECK(check_program(left_identity, 6, 91, 0) == 0);
     CHECK(check_program(left_annihilator, 6, 91, 0) == 0);
     CHECK(check_program(zero_minus_expression, 6, 91, 0) == 0);
     CHECK(check_program(right_identity, 6, 91, 0) == 0);
+    CHECK(check_program(rotate_left_zero, 6, UINT64_MAX, 0) == 0);
+    CHECK(check_program(rotate_right_zero, 6, 0, UINT64_MAX) == 0);
+    CHECK(compiled_code_size(rotate_left_zero, 6, &rotate_left_size) == 0);
+    CHECK(compiled_code_size(rotate_right_zero, 6, &rotate_right_size) == 0);
+    CHECK(compiled_code_size(constant_zero, 2, &constant_zero_size) == 0);
+    CHECK(rotate_left_size == constant_zero_size);
+    CHECK(rotate_right_size == constant_zero_size);
     return 0;
 }
 
