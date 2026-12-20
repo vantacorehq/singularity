@@ -1,5 +1,9 @@
 # SINGULARITY
 
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Native JIT compilation pipeline" width="100%">
+</p>
 **A native x86-64 JIT compiler for validated integer dataflow programs.**
 
 SINGULARITY compiles a compact stack-based intermediate representation into executable x86-64 machine code. The C runtime validates programs, optimizes postfix IR, allocates live values across a six-register cache, emits x86-64 instructions with a bounded encoder, manages executable memory, and exposes a small embedding API.
