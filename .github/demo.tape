@@ -18,9 +18,12 @@ Show
 Type "printf '\\033[1;35mSINGULARITY // NATIVE JIT SHOWCASE\\033[0m\\n'"
 Enter
 Sleep 700ms
-Type "printf 'Linux x86-64 | generated machine code | W^X memory\\n\\n'"
+Type "printf 'Compiler pipeline | x86-64 machine code | W^X execution\\n'"
 Enter
 Sleep 700ms
+Type "printf 'Differential verification | disassembly | checksum benchmark\\n\\n'"
+Enter
+Sleep 900ms
 Type "bash run_showcase.sh"
 Enter
 Sleep 75s
