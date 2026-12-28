@@ -26,14 +26,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install native toolchain and recorder
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install native toolchain and recorder dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes cmake ninja-build nasm binutils ffmpeg
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
+
       - name: Install VHS terminal recorder
         run: go install github.com/charmbracelet/vhs@latest
 
