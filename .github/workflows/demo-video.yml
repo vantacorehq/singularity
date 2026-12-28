@@ -1,0 +1,54 @@
+name: Native demo video
+
+on:
+  push:
+    branches: [main, "demo/**"]
+    paths:
+      - ".github/workflows/demo-video.yml"
+      - ".github/demo.tape"
+      - "src/**"
+      - "include/**"
+      - "examples/**"
+      - "tests/**"
+      - "benchmarks/**"
+      - "CMakeLists.txt"
+      - "run_showcase.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Build, verify and record native execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install native toolchain and recorder
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build nasm binutils ffmpeg
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install VHS terminal recorder
+        run: go install github.com/charmbracelet/vhs@latest
+
+      - name: Verify clean native build and execution
+        run: BUILD_DIR=build-verified bash run_showcase.sh
+
+      - name: Record reproducible native demo
+        run: |
+          mkdir -p artifacts
+          vhs .github/demo.tape
+
+      - name: Publish MP4 demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: singularity-native-demo
+          path: artifacts/singularity-native-demo.mp4
+          if-no-files-found: error
+          retention-days: 30
