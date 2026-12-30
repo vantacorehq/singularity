@@ -119,7 +119,7 @@ cmake --build build-bench --parallel
 ./build-bench/singularity_benchmark
 ```
 
-The benchmark warms both paths, alternates measurement order, collects five samples, reports medians and ranges, and verifies a matching checksum after every sample. Results are measurements, not enforced performance claims.
+The benchmark warms both paths, alternates measurement order, collects 21 samples, reports p50/p99 latency and throughput for both JIT and interpreter paths, and verifies a matching checksum after every sample. The p99 is the maximum of 21 samples, so it is a local tail estimate rather than a production SLO percentile. Results are measurements, not enforced performance claims.
 
 The example compiles and executes:
 
