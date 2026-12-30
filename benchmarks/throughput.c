@@ -8,7 +8,7 @@
 
 #define ITERATIONS UINT64_C(2000000)
 #define WARMUP_ITERATIONS UINT64_C(100000)
-#define SAMPLE_COUNT 5u
+#define SAMPLE_COUNT 21u
 
 static uint64_t interpret(const sg_program *program, uint64_t arg0,
                           uint64_t arg1) {
@@ -205,14 +205,18 @@ int main(void) {
     printf("samples: %u (warm-up: %" PRIu64 " iterations)\n",
            SAMPLE_COUNT, WARMUP_ITERATIONS);
     printf("generated code: %zu bytes\n", sg_jit_code_size(jit));
-    printf("JIT median:         %.2f ns/call (range %.2f–%.2f)\n",
+    printf("JIT latency:         p50=%.2f ns/call p99=%.2f ns/call\n",
            jit_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
-           jit_samples[0] * 1e9 / (double)ITERATIONS,
            jit_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
-    printf("interpreter median: %.2f ns/call (range %.2f–%.2f)\n",
+    printf("JIT throughput:      p50=%.0f calls/s p99=%.0f calls/s\n",
+           (double)ITERATIONS / jit_samples[SAMPLE_COUNT / 2u],
+           (double)ITERATIONS / jit_samples[SAMPLE_COUNT - 1u]);
+    printf("interpreter latency: p50=%.2f ns/call p99=%.2f ns/call\n",
            interpreter_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
-           interpreter_samples[0] * 1e9 / (double)ITERATIONS,
            interpreter_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
+    printf("interpreter throughput: p50=%.0f calls/s p99=%.0f calls/s\n",
+           (double)ITERATIONS / interpreter_samples[SAMPLE_COUNT / 2u],
+           (double)ITERATIONS / interpreter_samples[SAMPLE_COUNT - 1u]);
     printf("median speedup:     %.2fx\n",
            interpreter_samples[SAMPLE_COUNT / 2u] /
            jit_samples[SAMPLE_COUNT / 2u]);
