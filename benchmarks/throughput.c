@@ -208,13 +208,13 @@ int main(void) {
     printf("JIT latency:         p50=%.2f ns/call p99=%.2f ns/call\n",
            jit_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
            jit_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
-    printf("JIT throughput:      p50=%.0f calls/s p99=%.0f calls/s\n",
+    printf("JIT throughput:      p50=%.0f calls/s at_p99_latency=%.0f calls/s\n",
            (double)ITERATIONS / jit_samples[SAMPLE_COUNT / 2u],
            (double)ITERATIONS / jit_samples[SAMPLE_COUNT - 1u]);
     printf("interpreter latency: p50=%.2f ns/call p99=%.2f ns/call\n",
            interpreter_samples[SAMPLE_COUNT / 2u] * 1e9 / (double)ITERATIONS,
            interpreter_samples[SAMPLE_COUNT - 1u] * 1e9 / (double)ITERATIONS);
-    printf("interpreter throughput: p50=%.0f calls/s p99=%.0f calls/s\n",
+    printf("interpreter throughput: p50=%.0f calls/s at_p99_latency=%.0f calls/s\n",
            (double)ITERATIONS / interpreter_samples[SAMPLE_COUNT / 2u],
            (double)ITERATIONS / interpreter_samples[SAMPLE_COUNT - 1u]);
     printf("median speedup:     %.2fx\n",
