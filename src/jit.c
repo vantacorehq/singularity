@@ -178,7 +178,8 @@ static size_t optimize(const sg_instruction *input, size_t count,
                  (current.opcode == SG_AND && left.constant == UINT64_MAX));
             const int left_annihilator = left.is_constant &&
                 (((current.opcode == SG_MUL || current.opcode == SG_AND ||
-                   current.opcode == SG_SHL || current.opcode == SG_SHR) &&
+                   current.opcode == SG_SHL || current.opcode == SG_SHR ||
+                   current.opcode == SG_ROL || current.opcode == SG_ROR) &&
                   left.constant == 0) ||
                  (current.opcode == SG_OR &&
                   left.constant == UINT64_MAX));
