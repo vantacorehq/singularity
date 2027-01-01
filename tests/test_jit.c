@@ -931,6 +931,36 @@ static int test_binary_constant_boundary_matrix(void) {
     return 0;
 }
 
+static int test_register_allocator_spill_shift_interactions(void) {
+    const sg_instruction instructions[] = {
+        { SG_PUSH_IMM, UINT64_C(0x123456789abcdef0) },
+        { SG_PUSH_IMM, UINT64_C(0xfedcba9876543210) },
+        { SG_ARG0, 0 },
+        { SG_PUSH_IMM, UINT64_C(0xaaaaaaaaaaaaaaaa) },
+        { SG_PUSH_IMM, UINT64_C(0x5555555555555555) },
+        { SG_PUSH_IMM, 11 },
+        { SG_ARG1, 0 },
+        { SG_SHL, 0 },
+        { SG_XOR, 0 },
+        { SG_MUL, 0 },
+        { SG_ADD, 0 },
+        { SG_XOR, 0 },
+        { SG_ADD, 0 },
+        { SG_RET, 0 }
+    };
+    const sg_program program = { instructions,
+        sizeof(instructions) / sizeof(instructions[0]) };
+    sg_jit *jit = NULL;
+    sg_error error;
+
+    CHECK(check_program(instructions, program.count,
+                        UINT64_C(0x8123456789abcdef), 67) == 0);
+    CHECK(sg_compile(&program, &jit, &error) == SG_OK);
+    CHECK(sg_jit_spill_slots(jit) > 0u);
+    sg_jit_destroy(jit);
+    return 0;
+}
+
 int main(void) {
     CHECK(test_basic_arithmetic() == 0);
     CHECK(test_unsigned_wraparound() == 0);
@@ -941,6 +971,7 @@ int main(void) {
     CHECK(test_optimizer_identical_subexpressions() == 0);
     CHECK(test_optimizer_nested_expression_rewrites() == 0);
     CHECK(test_register_allocator_spill_reuse() == 0);
+    CHECK(test_register_allocator_spill_shift_interactions() == 0);
     CHECK(test_argument_order() == 0);
     CHECK(test_extended_integer_ops() == 0);
     CHECK(test_invalid_programs() == 0);
