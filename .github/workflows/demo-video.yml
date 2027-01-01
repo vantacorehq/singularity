@@ -32,8 +32,18 @@ jobs:
 
       - name: Install native toolchain and recorder dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build nasm binutils ffmpeg ttyd
+          sudo apt-get update \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=20 \
+            -o Acquire::https::Timeout=20
+          sudo apt-get install --yes --no-install-recommends \
+            cmake ninja-build nasm binutils ffmpeg ttyd
+          command -v cmake
+          command -v ninja
+          command -v nasm
+          command -v objdump
+          command -v ffmpeg
+          command -v ttyd
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Install VHS terminal recorder
